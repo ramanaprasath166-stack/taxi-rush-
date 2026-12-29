@@ -147,7 +147,7 @@
       const startX = engine ? engine.player.x : this.bounds.left + this.bounds.width / 2;
       const startY = engine ? engine.player.y : this.bounds.canvasHeight - 96;
       this.taxi.reset(startX);
-      if (level.id === 4) {
+      if (level.id === 4 || level.id === 5) {
         this.taxi.resourceReserve = level.resourceReserve || 30;
         this.taxi.maxResourceReserve = level.resourceReserve || 30;
       }
@@ -342,7 +342,7 @@
         if (!this.trafficMgr.transitionItem(item, "COLLECTED")) return;
         this.stateStats.itemsCollected += 1;
         engine.timeRemaining += 5;
-        if (this.level && this.level.id === 4) {
+        if (this.level && (this.level.id === 4 || this.level.id === 5)) {
           this.taxi.resourceReserve = Math.min(
             this.taxi.maxResourceReserve || this.level.resourceReserve || 30,
             (this.taxi.resourceReserve || 0) + 10
@@ -365,7 +365,7 @@
       } else if (item.type === "oil") {
         if (!this.trafficMgr.transitionItem(item, "TRIGGERED")) return;
         this.taxi.applyOilSlip();
-        if (this.level && this.level.id === 4) {
+        if (this.level && (this.level.id === 4 || this.level.id === 5)) {
           this.taxi.applyRainSlip(1.8);
           this.stateStats.rainHydroplanes += 1;
         }
@@ -706,8 +706,9 @@
 
     _seedRain() {
       this.rainDrops = [];
-      if (!this.level || this.level.id !== 4) return;
-      for (let i = 0; i < 38; i++) {
+      if (!this.level || (this.level.id !== 4 && this.level.id !== 5)) return;
+      const drops = this.level.id === 5 ? 52 : 38;
+      for (let i = 0; i < drops; i++) {
         this.rainDrops.push({
           x: Math.random() * this.bounds.canvasWidth,
           y: Math.random() * this.bounds.canvasHeight,
@@ -718,7 +719,7 @@
     }
 
     _updateNightRain(dt, engine) {
-      if (!this.level || this.level.id !== 4) return;
+      if (!this.level || (this.level.id !== 4 && this.level.id !== 5)) return;
       this.taxi.applyRainSlip(1.5);
       for (const drop of this.rainDrops) {
         drop.x -= 70 * dt;
@@ -736,32 +737,32 @@
     }
 
     _updateNightResource(dt, engine) {
-      if (!this.level || this.level.id !== 4) return;
+      if (!this.level || (this.level.id !== 4 && this.level.id !== 5)) return;
       const drain = this.level.resourceDrain || 0.72;
       this.taxi.resourceReserve = Math.max(0, (this.taxi.resourceReserve || 0) - drain * dt);
       if (this.taxi.resourceReserve <= 0 && this.stateStats.resourceDepleted === 0) {
         this.stateStats.resourceDepleted = 1;
-        engine.triggerGameOver("Night reserve depleted! Collect fuel before the reserve reaches zero.");
+        engine.triggerGameOver("Reserve depleted! Collect fuel before the final route reserve reaches zero.");
       }
     }
 
     _seedExpressGates() {
-      if (!this.level || (this.level.id !== 3 && this.level.id !== 4)) return;
+      if (!this.level || (this.level.id !== 3 && this.level.id !== 4 && this.level.id !== 5)) return;
       const lanes = this.level.lanes;
-      const count = this.level.id === 4 ? 4 : 3;
+      const count = this.level.id === 5 ? 5 : this.level.id === 4 ? 4 : 3;
       this.expressGates = [];
       for (let i = 0; i < count; i++) {
         this.expressGates.push({
           y: 150 - i * 270,
           lane: (i * 2 + 1) % lanes,
           resolved: false,
-          timer: this.level.id === 4 ? (this.level.gateWindow || 8.5) : null,
+          timer: this.level.id === 4 || this.level.id === 5 ? (this.level.gateWindow || 8.5) : null,
         });
       }
     }
 
     _updateExpressGates(dt, speed, engine) {
-      if (!this.level || (this.level.id !== 3 && this.level.id !== 4)) return;
+      if (!this.level || (this.level.id !== 3 && this.level.id !== 4 && this.level.id !== 5)) return;
 
       for (const gate of this.expressGates) {
         gate.y += speed * dt;

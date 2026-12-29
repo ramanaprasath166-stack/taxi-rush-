@@ -157,6 +157,20 @@
         });
       }
 
+      if (level.id === 5) {
+        const gates = world && world.stateStats ? world.stateStats.expressGatesCleared : 0;
+        const violations = world && world.stateStats ? world.stateStats.redLightViolations : 0;
+        const reserve = world && world.taxi ? world.taxi.resourceReserve : level.resourceReserve;
+        objectives.push({
+          id: "GRAND_CHALLENGE",
+          label: "Complete the Grand Challenge",
+          progressText: `${Math.min(gates, level.expressGates || 5)} gates · ${violations} red · ${Math.ceil(reserve)} reserve`,
+          done: gates >= (level.expressGates || 5) && violations === 0 && reserve >= 10,
+          required: false,
+          bonusReward: Math.round(500 * mult),
+        });
+      }
+
       return objectives;
     }
 

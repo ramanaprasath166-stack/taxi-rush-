@@ -98,7 +98,7 @@
       if (world) {
         this._drawParticles(ctx, world.particles);
       }
-      if (world && level.id === 4) {
+      if (world && (level.id === 4 || level.id === 5)) {
         this._drawRain(ctx, world.rainDrops, time);
       }
 
@@ -144,7 +144,8 @@
       this._drawMidtownMechanicBanner(ctx, level, world, snapshot.state);
       this._drawExpressMechanicBanner(ctx, level, world, snapshot.state);
       this._drawNightRushBanner(ctx, level, world, snapshot.state);
-      if (level.id === 4 && world) {
+      this._drawGrandChallengeBanner(ctx, level, world, snapshot.state);
+      if ((level.id === 4 || level.id === 5) && world) {
         this._drawNightResource(ctx, world);
       }
       this._drawLevelObjectivesPanel(ctx, snapshot);
@@ -270,7 +271,7 @@
     }
 
     _drawExpressGates(ctx, level, layout, world, time) {
-      if ((level.id !== 3 && level.id !== 4) || !world || !world.expressGates) return;
+      if ((level.id !== 3 && level.id !== 4 && level.id !== 5) || !world || !world.expressGates) return;
       ctx.save();
       for (const gate of world.expressGates) {
         if (gate.resolved) continue;
@@ -990,6 +991,33 @@
       ctx.restore();
     }
 
+    _drawGrandChallengeBanner(ctx, level, world, state) {
+      if (
+        level.id !== 5 ||
+        state !== TaxiRush.CONFIG.STATES.PLAYING ||
+        !world ||
+        world.elapsed > 18
+      ) return;
+
+      const alpha = world.elapsed < 15 ? 1 : 1 - (world.elapsed - 15) / 3;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.fillStyle = "rgba(26, 16, 37, 0.96)";
+      ctx.fillRect(12, 12, 336, 66);
+      ctx.strokeStyle = "#f472b6";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(13, 13, 334, 64);
+      ctx.fillStyle = "#f9a8d4";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText("FINAL STAGE · GRAND CHALLENGE", 24, 21);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("5 MISSIONS · 5 TIMED GATES · RED LIGHTS", 24, 36);
+      ctx.fillText("RAIN · COMBO HAZARDS · NIGHT RESERVE", 24, 51);
+      ctx.restore();
+    }
+
     _drawNightResource(ctx, world) {
       const reserve = Math.max(0, world.taxi.resourceReserve || 0);
       const maxReserve = world.taxi.maxResourceReserve || world.level.resourceReserve || 30;
@@ -1088,6 +1116,8 @@
                   ? "Express gates"
                   : obj.id === "NIGHT_NOGO"
                     ? "Night clean route"
+                    : obj.id === "GRAND_CHALLENGE"
+                      ? "Grand challenge"
                   : obj.label;
         ctx.fillText(shortLabel, x + 22, ry);
 

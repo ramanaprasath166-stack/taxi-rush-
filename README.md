@@ -1,16 +1,16 @@
-# Taxi Rush - Phase 13
+# Taxi Rush - Phase 14
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 13 - Level 4 Combinations
+## Phase 14 - Grand Taxi Challenge
 
-- Night City Rush now drains a visible reserve during play.
-- Fuel restores reserve and extends the route timer.
-- Four express gates have 8.5-second windows and expired gates cost 3 seconds.
-- Rain hazards can spawn paired road closures with one visible escape lane.
-- Intersections, oil, barriers, traffic, and timed gates combine into a harder route.
-- The Level 4 bonus requires 4 gates, no red-light violations, and at least 12 reserve.
-- Resource depletion or the level timer produces a clear retryable failure.
+- Level 5 is the final stage: Grand Taxi Challenge.
+- Complete 5 passenger missions before the 78-second route timer expires.
+- Rain, night visibility, stacked hazards, traffic, intersections, timed gates, and a draining reserve are combined.
+- Five timed cyan gates require quick lane choices.
+- Fuel restores both route time and the final-stage reserve.
+- Grand Challenge bonus requires 5 gates, zero red-light violations, and at least 10 reserve.
+- Clearing Level 5 opens the final victory state.
 
 ## Run
 
