@@ -144,7 +144,8 @@
         return { damaged: false, destroyed: false };
       }
 
-      this.integrity = Math.max(0, this.integrity - (amount || 1));
+      const dmg = typeof amount === "number" ? amount : 1;
+      this.integrity = Math.max(0, this.integrity - dmg);
       this.invulnTimer = 0.95;
       this.slowTimer = Math.max(this.slowTimer, 0.65);
       this.status = this.integrity <= 0 ? "DISABLED" : "DAMAGED";

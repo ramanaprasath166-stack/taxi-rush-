@@ -44,13 +44,24 @@
       this.hazardTimer = 2.0;
 
       // Seed welcoming starter coins and boost pad
-      const midLane = Math.floor(level.lanes / 2);
-      const cx = this.getLaneCenter(midLane);
-      this.items.push(
-        { type: "coin", status: "ACTIVE", x: cx, y: 210, width: 20, height: 20, collected: false },
-        { type: "coin", status: "ACTIVE", x: cx, y: 250, width: 20, height: 20, collected: false },
-        { type: "boost", status: "ACTIVE", x: this.getLaneCenter(0), y: 140, width: 34, height: 48, triggered: false }
-      );
+      if (level.isTraining) {
+        // Gentle straight breadcrumb trail leading toward the road center & pickup
+        const cx = this.getLaneCenter(1);
+        this.items.push(
+          { type: "coin", status: "ACTIVE", x: cx, y: 270, width: 20, height: 20, collected: false },
+          { type: "coin", status: "ACTIVE", x: cx, y: 225, width: 20, height: 20, collected: false },
+          { type: "coin", status: "ACTIVE", x: cx, y: 180, width: 20, height: 20, collected: false },
+          { type: "fuel", status: "ACTIVE", x: this.getLaneCenter(0), y: 110, width: 24, height: 28, collected: false }
+        );
+      } else {
+        const midLane = Math.floor(level.lanes / 2);
+        const cx = this.getLaneCenter(midLane);
+        this.items.push(
+          { type: "coin", status: "ACTIVE", x: cx, y: 210, width: 20, height: 20, collected: false },
+          { type: "coin", status: "ACTIVE", x: cx, y: 250, width: 20, height: 20, collected: false },
+          { type: "boost", status: "ACTIVE", x: this.getLaneCenter(0), y: 140, width: 34, height: 48, triggered: false }
+        );
+      }
     }
 
     getLaneCenter(laneIndex) {
@@ -102,6 +113,9 @@
 
     spawnTrafficCar() {
       const lanes = this.level.lanes;
+      if (typeof this.level.maxTrafficOnRoad === "number" && this.traffic.length >= this.level.maxTrafficOnRoad) {
+        return;
+      }
       const startLane = Math.floor(Math.random() * lanes);
 
       // Never block all lanes simultaneously at the spawn band
@@ -189,6 +203,20 @@
       const oilChance = typeof this.level.oilChance === "number" ? this.level.oilChance : 0.18;
       const barrierChance = typeof this.level.barrierChance === "number" ? this.level.barrierChance : 0.35;
       const roll = Math.random();
+
+      if (this.level.isTraining) {
+        // Training route spawns only gentle kickable practice cones (no oil or barriers)
+        this.items.push({
+          type: "cone",
+          status: "ACTIVE",
+          x: cx,
+          y: -45,
+          width: 20,
+          height: 20,
+          hit: false,
+        });
+        return;
+      }
 
       if (roll < oilChance) {
         this.items.push({

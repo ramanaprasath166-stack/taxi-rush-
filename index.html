@@ -14,7 +14,7 @@
         <span class="brand-badge" aria-hidden="true">TAXI</span>
         <div>
           <h1>Taxi Rush</h1>
-          <p class="subtitle">Phase 5 &middot; Sprite Collision, Validation &amp; State Updates</p>
+          <p class="subtitle">Phase 6 &middot; Level 1 City Training Route &amp; Guided Timing</p>
         </div>
       </div>
 
@@ -55,10 +55,10 @@
 
         <div class="overlay" id="overlay" role="dialog" aria-modal="false" aria-labelledby="overlayTitle">
           <div class="overlay-card">
-            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 5 Ready</p>
+            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 6 Ready</p>
             <h2 id="overlayTitle">Taxi Rush</h2>
             <p class="overlay-message" id="overlayMessage">
-              Pick up passengers before deadlines expire, dodge traffic &amp; oil slicks, build delivery streaks, and protect your hull!
+              Start on Level 1 (City Training Route) for guided steering, passenger pickup, and delivery practice with relaxed timers!
             </p>
 
             <div class="level-picker" id="levelPicker" aria-label="Select level"></div>
@@ -89,6 +89,7 @@
         <span><kbd>Shift</kbd> Dash</span>
         <span><kbd>Click</kbd> Objects</span>
         <span><kbd>M</kbd> Mouse Mode</span>
+        <span><kbd>T</kbd> Tips</span>
         <span><kbd>P</kbd> Pause</span>
       </div>
       <div class="phase-note">Logical Canvas: 800 &times; 500 px &middot; Fixed Step: 60 Hz</div>
@@ -103,6 +104,7 @@
   <script src="js/mechanics/taxi.js"></script>
   <script src="js/mechanics/fares.js"></script>
   <script src="js/mechanics/traffic.js"></script>
+  <script src="js/mechanics/training.js"></script>
   <script src="js/world.js"></script>
   <script src="js/input.js"></script>
   <script src="js/renderer.js"></script>

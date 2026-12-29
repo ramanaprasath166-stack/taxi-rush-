@@ -265,6 +265,8 @@
         this._emit("toggleDebug");
       } else if (code === "KeyM") {
         this._emit("toggleMouseMode");
+      } else if (code === "KeyT") {
+        this._emit("toggleTips");
       } else if (code === "KeyQ") {
         this.activeDevice = "keyboard";
         this._emit("laneLeft");

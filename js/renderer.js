@@ -56,6 +56,11 @@
       // 3. Playable asphalt road, crosswalks, curbs, and lane dividers
       this._drawRoad(ctx, level, layout, snapshot.scrollOffset, world, time, h);
 
+      // 3.5. Painted training route start banner on asphalt (Level 1)
+      if (world && world.training && world.training.roadDecalVisible) {
+        this._drawTrainingRoadDecal(ctx, layout, world.training.roadDecalY);
+      }
+
       // 4. Interactive roadside pickup / drop-off bay
       if (world && world.activeBay) {
         this._drawObjectiveBay(ctx, world, layout, time);
@@ -132,6 +137,7 @@
       this._drawObjectiveBadge(ctx, level, world, snapshot.state);
       this._drawLevelBanner(ctx, level, layout);
       this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
+      this._drawTrainingGuideBanner(ctx, snapshot, layout, time);
 
       if (snapshot.showDebug) {
         this._drawDebugPanel(ctx, snapshot, layout);
@@ -1024,6 +1030,86 @@
       ctx.restore();
     }
 
+    _drawTrainingRoadDecal(ctx, layout, decalY) {
+      const y = Math.floor(decalY);
+      const cx = Math.floor(layout.left + layout.width / 2);
+
+      ctx.save();
+      ctx.globalAlpha = 0.36;
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(layout.left + 12, y - 22, layout.width - 24, 4);
+      ctx.fillRect(layout.left + 12, y + 18, layout.width - 24, 4);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "900 18px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("TRAINING ROUTE · START", cx, y);
+      ctx.restore();
+    }
+
+    _drawTrainingGuideBanner(ctx, snapshot, layout, time) {
+      const world = snapshot.world;
+      const guide = world ? world.training : null;
+      if (!guide || !guide.active || guide.dismissed || snapshot.state !== TaxiRush.CONFIG.STATES.PLAYING) {
+        return;
+      }
+
+      const step = guide.getCurrentStep();
+      if (!step) return;
+
+      const text = guide.getDynamicInstruction(snapshot);
+      const flash = guide.flashTimer > 0 && Math.floor(time * 12) % 2 === 0;
+      const cardW = 410;
+      const cardH = 54;
+      const x = Math.floor((this.logicalWidth - cardW) / 2 + 34);
+      const y = this.logicalHeight - cardH - 12;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.9)";
+      ctx.fillRect(x, y, cardW, cardH);
+      ctx.strokeStyle = flash ? "#f8fafc" : step.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, cardW - 2, cardH - 2);
+
+      // Step title + progress label
+      ctx.font = "700 10px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = step.accent;
+      ctx.fillText(step.title.toUpperCase(), x + 12, y + 9);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`${guide.getProgressText()}  [T] HIDE`, x + cardW - 12, y + 9);
+      ctx.textAlign = "left";
+
+      // Clear instruction text
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(text, x + 12, y + 25);
+
+      // Step progress pips along bottom
+      const pipW = 18;
+      const gap = 5;
+      for (let i = 0; i < guide.steps.length; i++) {
+        ctx.fillStyle = i < guide.stepIndex
+          ? "#4ade80"
+          : i === guide.stepIndex
+            ? step.accent
+            : "#1e293b";
+        ctx.fillRect(x + 12 + i * (pipW + gap), y + cardH - 8, pipW, 4);
+      }
+
+      if (guide.completedBannerTimer > 0) {
+        ctx.fillStyle = "#4ade80";
+        ctx.font = "900 10px Consolas, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("STEP DONE!", x + cardW - 12, y + cardH - 12);
+      }
+
+      ctx.restore();
+    }
+
     _drawDebugPanel(ctx, snapshot, layout) {
       const w = snapshot.world;
       const col = TaxiRush.Collision;
@@ -1069,6 +1155,7 @@
         w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  fx ${w.particles.length}` : "WORLD   none",
         st ? `STATS   hit ${st.collisions}  miss ${st.nearMisses}  kick ${st.kicks}  blk ${st.blockedActions}` : "",
         w && w.fares ? `FARES   ${w.fares.activeBay ? w.fares.activeBay.status : "NONE"}  onTime ${w.fares.onTimeDeliveries}  late ${w.fares.missedFares}` : "",
+        w && w.training && w.training.active ? `GUIDE   ${w.training.getProgressText()} (${w.training.getCurrentStep().id})` : "",
       ].filter(Boolean);
 
       const panelX = 12;

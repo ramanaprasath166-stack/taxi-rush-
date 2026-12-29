@@ -45,6 +45,10 @@
     }
 
     _pickArchetype() {
+      // Guide-friendly predictable passenger types during City Training Route
+      if (this.level && this.level.isTraining) {
+        return this.onTimeDeliveries === 1 ? this.fareTypes.COMMUTER : this.fareTypes.STANDARD;
+      }
       const id = this.level.id;
       const roll = Math.random();
       if (roll < 0.14 + id * 0.04) return this.fareTypes.VIP;

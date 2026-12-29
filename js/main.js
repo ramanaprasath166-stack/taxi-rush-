@@ -160,7 +160,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 5 · Collision & State Validation";
+      ui.overlayEyebrow.textContent = "Phase 6 · City Training Route";
       ui.overlayTitle.textContent = "Taxi Rush";
       ui.overlayMessage.textContent = `Level ${level.id}: ${level.name} — ${level.subtitle}`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
@@ -181,7 +181,7 @@
       ui.overlayMessage.textContent = (engine.endReason || "Proceed to the next city district.") + extra;
       addActionButton(
         ui.overlayActions,
-        `Start Level ${level.id + 1}`,
+        level.isTraining ? "Next: Midtown Market" : `Start Level ${level.id + 1}`,
         "btn btn-primary",
         () => engine.nextLevel()
       );

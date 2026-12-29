@@ -260,6 +260,12 @@
           this._emitHudUpdate(true);
         }
       });
+      this.input.onAction("toggleTips", () => {
+        if (this.world && this.world.training && typeof this.world.training.toggleVisible === "function") {
+          this.world.training.toggleVisible();
+          this._render();
+        }
+      });
       this.input.onAction("space", () => {
         const STATES = this.config.STATES;
         if (this.state === STATES.PLAYING) {

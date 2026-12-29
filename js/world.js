@@ -18,6 +18,7 @@
       this.taxi = opts.taxi || new TaxiRush.TaxiController(TaxiRush.CONFIG.PLAYER);
       this.fares = opts.fares || new TaxiRush.FareManager(TaxiRush.CONFIG.FARE_TYPES);
       this.trafficMgr = opts.trafficMgr || new TaxiRush.TrafficManager();
+      this.training = opts.training || (TaxiRush.TrainingGuide ? new TaxiRush.TrainingGuide() : null);
 
       this.level = null;
       this.bounds = null;
@@ -130,9 +131,11 @@
       this.stateStats = this._createEmptyStats();
 
       const startX = engine ? engine.player.x : this.bounds.left + this.bounds.width / 2;
+      const startY = engine ? engine.player.y : this.bounds.canvasHeight - 96;
       this.taxi.reset(startX);
       this.fares.reset(level);
       this.trafficMgr.reset(level, this.bounds);
+      if (this.training) this.training.reset(level, startX, startY);
 
       this._seedEnvironment();
     }
@@ -179,6 +182,7 @@
           const tag = info.archetype.id === "STANDARD" ? "PICKUP!" : `${info.archetype.label}!`;
           this._spawnPopup(engine.player.x, engine.player.y - 36, `${tag} +${info.points}`, info.archetype.color);
           this._spawnBurst(engine.player.x, engine.player.y, info.archetype.color, 14);
+          if (this.training) this.training.notifyPickup();
           this._syncHudNow(engine);
         },
         onDropoff: (info) => {
@@ -194,6 +198,7 @@
             "#4ade80"
           );
           this._spawnBurst(engine.player.x, engine.player.y, "#4ade80", info.fast ? 24 : 16);
+          if (this.training) this.training.notifyDropoff(engine.faresCompleted, this.level.targetFares);
           this._syncHudNow(engine);
 
           if (engine.faresCompleted >= this.level.targetFares) {
@@ -202,16 +207,26 @@
           }
         },
         onPickupExpired: () => {
-          this._spawnPopup(this.bounds.left + this.bounds.width / 2, 120, "FARE MISSED!", "#fb923c");
+          const msg = this.level.isTraining ? "TRY NEXT BAY!" : "FARE MISSED!";
+          this._spawnPopup(this.bounds.left + this.bounds.width / 2, 120, msg, "#fb923c");
           this._syncHudNow(engine);
         },
         onDeliveryExpired: () => {
-          engine.timeRemaining = Math.max(0, engine.timeRemaining - 3);
-          this._triggerShake(4, 0.2);
-          this._spawnPopup(engine.player.x, engine.player.y - 38, "LATE! -3s", "#f87171");
+          if (this.level.isTraining) {
+            // Guide-friendly training: gentle reset without harsh time penalty
+            this._spawnPopup(engine.player.x, engine.player.y - 38, "TRY AGAIN!", "#facc15");
+          } else {
+            engine.timeRemaining = Math.max(0, engine.timeRemaining - 3);
+            this._triggerShake(4, 0.2);
+            this._spawnPopup(engine.player.x, engine.player.y - 38, "LATE! -3s", "#f87171");
+          }
           this._syncHudNow(engine);
         },
       });
+
+      if (this.training) {
+        this.training.update(dt, engine.player, this.fares, engine, worldSpeed);
+      }
 
       this._updateHornWaves(dt);
       this._updateParticles(dt);
@@ -247,14 +262,19 @@
     _handleTrafficHit(car, separation, engine) {
       const p = engine.player;
       const pushDir = p.x >= car.x ? 1 : -1;
-      const res = this.taxi.applyCollisionDamage(1, pushDir, p, this.bounds, separation);
+      const isTraining = Boolean(this.level && this.level.isTraining);
+      const res = this.taxi.applyCollisionDamage(isTraining ? 0 : 1, pushDir, p, this.bounds, separation);
       if (!res.damaged) return;
 
       this.stateStats.collisions += 1;
-      this._triggerShake(6.5, 0.28);
-      engine.timeRemaining = Math.max(0, engine.timeRemaining - 2);
-      this._spawnPopup(p.x, p.y - 34, "CRASH! -1 HP  -2s", "#f87171");
-      this._spawnBurst((p.x + car.x) / 2, (p.y + car.y) / 2, "#f87171", 14);
+      this._triggerShake(isTraining ? 3.5 : 6.5, isTraining ? 0.18 : 0.28);
+      if (isTraining) {
+        this._spawnPopup(p.x, p.y - 34, "WATCH OUT!", "#facc15");
+      } else {
+        engine.timeRemaining = Math.max(0, engine.timeRemaining - 2);
+        this._spawnPopup(p.x, p.y - 34, "CRASH! -1 HP  -2s", "#f87171");
+      }
+      this._spawnBurst((p.x + car.x) / 2, (p.y + car.y) / 2, isTraining ? "#facc15" : "#f87171", 12);
       this._syncHudNow(engine);
 
       if (res.destroyed) {
@@ -401,6 +421,7 @@
           const item = hit.ref;
           if (item.type === "coin" || item.type === "fuel" || item.type === "boost") {
             this.lockedTarget = { kind: "item", ref: item, label: hit.label, color: hit.color };
+            if (this.training) this.training.notifyAction();
             this._spawnBurst(item.x, item.y, hit.color, 6);
             return;
           }
@@ -473,6 +494,7 @@
 
     triggerHorn(engine) {
       if (!engine || !this.bounds || !this.taxi.tryTriggerHorn()) return false;
+      if (this.training) this.training.notifyAction();
       const cfg = TaxiRush.CONFIG.PLAYER;
       const p = engine.player;
 
@@ -516,6 +538,7 @@
 
     triggerDash(engine) {
       if (!engine || !this.taxi.tryTriggerDash()) return false;
+      if (this.training) this.training.notifyAction();
       this._triggerShake(2.5, 0.14);
       this._spawnPopup(engine.player.x, engine.player.y - 34, "DASH!", "#38bdf8");
       this._spawnBurst(engine.player.x, engine.player.y + 22, "#38bdf8", 12);
@@ -524,6 +547,7 @@
 
     stepLane(direction, engine) {
       if (!this.bounds || !engine) return;
+      if (this.training) this.training.notifyAction();
       const current = this.trafficMgr.getClosestLane(engine.player.x);
       const next = Math.max(0, Math.min(this.level.lanes - 1, current + direction));
       this.lockedTarget = null;
