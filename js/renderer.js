@@ -1,0 +1,743 @@
+(function (global) {
+  "use strict";
+
+  const TaxiRush = (global.TaxiRush = global.TaxiRush || {});
+
+  /**
+   * HiDPI-aware crisp 2D pixel-art renderer keeping logical coordinates at 800x500.
+   * Renders distinct district scenery, clear sidewalk & road play zones,
+   * animated interactive objects, particles, floating pixel text, and HUD guides.
+   */
+  class Renderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.logicalWidth = TaxiRush.CONFIG.CANVAS_WIDTH;
+      this.logicalHeight = TaxiRush.CONFIG.CANVAS_HEIGHT;
+      this.dpr = 1;
+      this.sprites = TaxiRush.getSprites();
+
+      this.resize();
+    }
+
+    resize() {
+      const dpr = Math.min(global.devicePixelRatio || 1, 2);
+      this.dpr = dpr;
+      this.canvas.width = Math.round(this.logicalWidth * dpr);
+      this.canvas.height = Math.round(this.logicalHeight * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
+    }
+
+    render(snapshot) {
+      const ctx = this.ctx;
+      const w = this.logicalWidth;
+      const h = this.logicalHeight;
+      const level = snapshot.level;
+      const world = snapshot.world || null;
+      const layout = world
+        ? world.getLayout(level)
+        : this._fallbackLayout(level, w, h);
+      const time = world ? world.elapsed : snapshot.frameCount / 60;
+      const shake = world ? world.getShakeOffset() : { x: 0, y: 0 };
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(shake.x, shake.y);
+
+      // 1. District background (grass / plaza / ocean water / airport apron / neon)
+      this._drawDistrictBackground(ctx, level, layout, snapshot.scrollOffset, time, w, h);
+
+      // 2. Paved tiled sidewalks clearly marking non-road pickup zones
+      this._drawSidewalks(ctx, level, layout, snapshot.scrollOffset, h);
+
+      // 3. Playable asphalt road, crosswalks, curbs, and lane dividers
+      this._drawRoad(ctx, level, layout, snapshot.scrollOffset, world, time, h);
+
+      // 4. Interactive roadside pickup / drop-off bay
+      if (world && world.activeBay) {
+        this._drawObjectiveBay(ctx, world, layout, time);
+      }
+
+      // 5. Outer district props & sidewalk lamps
+      if (world) {
+        this._drawProps(ctx, world.props, level, time);
+      }
+
+      // 6. On-road boost pads (drawn under cars)
+      if (world) {
+        this._drawBoostPads(ctx, world.items, time);
+      }
+
+      // 7. Interactive road collectibles & hazards (coins, fuel, cones, barriers)
+      if (world) {
+        this._drawItems(ctx, world.items, time);
+      }
+
+      // 8. Traffic vehicles
+      if (world) {
+        this._drawTraffic(ctx, world.traffic, level);
+      }
+
+      // 9. Exhaust / boost / pickup pixel particles (under taxi edge glow)
+      if (world) {
+        this._drawParticles(ctx, world.particles);
+      }
+
+      // 10. Player Taxi
+      this._drawPlayerTaxi(ctx, snapshot.player, level, world, time);
+
+      // 11. Floating direction arrow pointing toward active objective bay
+      if (world && world.activeBay && snapshot.state === TaxiRush.CONFIG.STATES.PLAYING) {
+        this._drawObjectiveGuide(ctx, snapshot.player, world, layout, time);
+      }
+
+      // 12. Floating pixel score/status popups
+      if (world) {
+        this._drawPopups(ctx, world.popups);
+      }
+
+      // Custom render hook for any additional future systems
+      for (const system of snapshot.systems) {
+        if (system !== world && typeof system.render === "function") {
+          system.render(ctx, snapshot);
+        }
+      }
+
+      ctx.restore();
+
+      // Subtle atmospheric tint & edge vignette for depth
+      ctx.fillStyle = level.palette.ambient;
+      ctx.fillRect(0, 0, w, h);
+
+      // Compact canvas HUD badges
+      this._drawObjectiveBadge(ctx, level, world, snapshot.state);
+      this._drawLevelBanner(ctx, level, layout);
+
+      if (snapshot.showDebug) {
+        this._drawDebugPanel(ctx, snapshot, layout);
+      }
+    }
+
+    _fallbackLayout(level, w, h) {
+      const bounds = TaxiRush.getRoadBounds(level, w);
+      const sidewalkWidth = bounds.left >= 150 ? 52 : 42;
+      return {
+        ...bounds,
+        sidewalkWidth,
+        leftSidewalkX: bounds.left - sidewalkWidth,
+        rightSidewalkX: bounds.right,
+        canvasWidth: w,
+        canvasHeight: h,
+      };
+    }
+
+    _drawDistrictBackground(ctx, level, layout, scrollOffset, time, w, h) {
+      const id = level.id;
+      ctx.fillStyle = level.palette.shoulder;
+      ctx.fillRect(0, 0, w, h);
+
+      if (id === 1) {
+        // Downtown Morning: subtle pixel lawn stripes
+        const stripe = 32;
+        const off = Math.floor(scrollOffset) % (stripe * 2);
+        ctx.fillStyle = "rgba(74, 222, 128, 0.08)";
+        for (let y = -stripe * 2 + off; y < h + stripe; y += stripe * 2) {
+          ctx.fillRect(0, y, layout.leftSidewalkX, stripe);
+          ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth, y, w, stripe);
+        }
+      } else if (id === 2) {
+        // Midtown Market: warm brick plaza grid
+        const tile = 24;
+        const off = Math.floor(scrollOffset) % tile;
+        ctx.fillStyle = "rgba(251, 191, 36, 0.07)";
+        for (let y = -tile + off; y < h + tile; y += tile) {
+          ctx.fillRect(0, y, layout.leftSidewalkX, 2);
+          ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth, y, w, 2);
+        }
+      } else if (id === 3) {
+        // Harbor Bridge: animated pixel ocean water shimmer
+        const wavePeriod = 36;
+        const off = Math.floor(scrollOffset * 0.45) % wavePeriod;
+        ctx.fillStyle = "#0ea5e9";
+        ctx.globalAlpha = 0.22;
+        for (let y = -wavePeriod + off; y < h + wavePeriod; y += wavePeriod) {
+          const shift = Math.sin(time * 2 + y * 0.05) * 6;
+          ctx.fillRect(8 + shift, y, 22, 4);
+          ctx.fillRect(46 - shift, y + 16, 18, 4);
+          ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth + 12 + shift, y + 8, 22, 4);
+          ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth + 44 - shift, y + 24, 18, 4);
+        }
+        ctx.globalAlpha = 1;
+        // Steel bridge railing shadow bands
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(layout.leftSidewalkX - 6, 0, 6, h);
+        ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth, 0, 6, h);
+      } else if (id === 4) {
+        // Airport Express: glowing runway approach guide lights
+        const spacing = 48;
+        const off = Math.floor(scrollOffset) % spacing;
+        const pulse = (Math.sin(time * 6) + 1) * 0.5;
+        for (let y = -spacing + off; y < h + spacing; y += spacing) {
+          ctx.fillStyle = `rgba(56, 189, 248, ${0.4 + pulse * 0.5})`;
+          ctx.fillRect(layout.leftSidewalkX - 10, y, 6, 6);
+          ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth + 4, y, 6, 6);
+        }
+      } else if (id === 5) {
+        // Neon Rush Hour: glowing cyberpunk grid strips
+        const step = 32;
+        const off = Math.floor(scrollOffset) % step;
+        ctx.fillStyle = "rgba(244, 114, 182, 0.12)";
+        for (let y = -step + off; y < h + step; y += step) {
+          ctx.fillRect(0, y, layout.leftSidewalkX, 2);
+          ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth, y, w, 2);
+        }
+      }
+    }
+
+    _drawSidewalks(ctx, level, layout, scrollOffset, h) {
+      const tileH = 26;
+      const off = Math.floor(scrollOffset) % tileH;
+      const baseColor =
+        level.id === 3 ? "#475569" : level.id === 5 ? "#332940" : "#64748b";
+      const altColor =
+        level.id === 3 ? "#3f4c5e" : level.id === 5 ? "#292036" : "#58667a";
+      const lineColor = "rgba(15, 23, 42, 0.35)";
+
+      const drawSide = (sx) => {
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(sx, 0, layout.sidewalkWidth, h);
+
+        for (let y = -tileH + off; y < h + tileH; y += tileH) {
+          const idx = Math.floor((y - off) / tileH);
+          if (idx % 2 === 0) {
+            ctx.fillStyle = altColor;
+            ctx.fillRect(sx, y, layout.sidewalkWidth, tileH);
+          }
+          ctx.fillStyle = lineColor;
+          ctx.fillRect(sx, y, layout.sidewalkWidth, 2);
+        }
+
+        // Crisp vertical tile seam
+        ctx.fillStyle = lineColor;
+        ctx.fillRect(sx + Math.floor(layout.sidewalkWidth / 2), 0, 2, h);
+      };
+
+      drawSide(layout.leftSidewalkX);
+      drawSide(layout.rightSidewalkX);
+
+      // Outer border separating sidewalk from district scenery
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(layout.leftSidewalkX - 2, 0, 2, h);
+      ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth, 0, 2, h);
+    }
+
+    _drawRoad(ctx, level, layout, scrollOffset, world, time, h) {
+      const pal = level.palette;
+
+      // Base asphalt
+      ctx.fillStyle = pal.road;
+      ctx.fillRect(layout.left, 0, layout.width, h);
+
+      // Alternating subtle lane shade for unmistakable lane readability
+      ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
+      for (let i = 0; i < level.lanes; i++) {
+        if (i % 2 === 1) {
+          ctx.fillRect(layout.left + i * layout.laneWidth, 0, layout.laneWidth, h);
+        }
+      }
+
+      // Subtle pixel asphalt speckle texture scrolling with road
+      const specklePeriod = 64;
+      const specOff = Math.floor(scrollOffset) % specklePeriod;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+      for (let y = -specklePeriod + specOff; y < h + specklePeriod; y += specklePeriod) {
+        for (let i = 0; i < level.lanes; i++) {
+          const lx = layout.left + i * layout.laneWidth;
+          ctx.fillRect(Math.floor(lx + 18), y + 10, 4, 4);
+          ctx.fillRect(Math.floor(lx + layout.laneWidth - 26), y + 36, 4, 4);
+          ctx.fillRect(Math.floor(lx + layout.laneWidth * 0.5), y + 50, 6, 2);
+        }
+      }
+
+      // Neon wet-asphalt reflections in Level 5
+      if (level.id === 5) {
+        const pulse = 0.06 + Math.sin(time * 4) * 0.02;
+        ctx.fillStyle = `rgba(244, 114, 182, ${pulse})`;
+        ctx.fillRect(layout.left + 8, 0, 26, h);
+        ctx.fillStyle = `rgba(34, 211, 238, ${pulse})`;
+        ctx.fillRect(layout.right - 34, 0, 26, h);
+      }
+
+      // Zebra crosswalks
+      if (world) {
+        ctx.fillStyle = "rgba(248, 250, 252, 0.34)";
+        for (const cw of world.crosswalks) {
+          const y = Math.floor(cw.y);
+          for (let x = layout.left + 16; x < layout.right - 22; x += 26) {
+            ctx.fillRect(x, y, 16, 28);
+          }
+        }
+      }
+
+      // Alternating painted pixel curbs along both sides of road
+      const curbW = 8;
+      const curbSeg = 32;
+      const curbOff = Math.floor(scrollOffset) % (curbSeg * 2);
+      for (let y = -curbSeg * 2 + curbOff; y < h + curbSeg; y += curbSeg) {
+        const idx = Math.floor((y - curbOff) / curbSeg);
+        ctx.fillStyle = idx % 2 === 0 ? pal.curbA : pal.curbB;
+        ctx.fillRect(layout.left - curbW, y, curbW, curbSeg);
+        ctx.fillRect(layout.right, y, curbW, curbSeg);
+      }
+
+      // Crisp road boundary lines
+      ctx.fillStyle = pal.roadEdge;
+      ctx.fillRect(layout.left + 2, 0, 4, h);
+      ctx.fillRect(layout.right - 6, 0, 4, h);
+
+      // Dashed lane dividers
+      const dashLen = 32;
+      const dashGap = 28;
+      const period = dashLen + dashGap;
+      const dashOff = Math.floor(scrollOffset) % period;
+
+      ctx.fillStyle = pal.laneDash;
+      for (let lane = 1; lane < level.lanes; lane++) {
+        const divX = Math.floor(layout.left + lane * layout.laneWidth - 2);
+        for (let y = -period + dashOff; y < h + period; y += period) {
+          ctx.fillRect(divX, y, 4, dashLen);
+        }
+      }
+    }
+
+    _drawObjectiveBay(ctx, world, layout, time) {
+      const bay = world.activeBay;
+      const isPickup = bay.type === "PICKUP";
+      const mainColor = isPickup ? "#facc15" : "#4ade80";
+      const bgAlpha = 0.2 + (Math.sin(time * 7) + 1) * 0.08;
+      const y = Math.floor(bay.y);
+      const bh = bay.height;
+      const roadPadW = 58;
+      const padX = bay.side === "left" ? layout.left + 6 : layout.right - 6 - roadPadW;
+
+      ctx.save();
+
+      // Road lane bay highlight (clear interactive target area!)
+      ctx.fillStyle = isPickup
+        ? `rgba(250, 204, 21, ${bgAlpha})`
+        : `rgba(74, 222, 128, ${bgAlpha})`;
+      ctx.fillRect(padX, y, roadPadW, bh);
+
+      // Dashed pixel border around bay
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(padX + 1.5, y + 1.5, roadPadW - 3, bh - 3);
+      ctx.setLineDash([]);
+
+      // Sidewalk checkered mat
+      const sideX = bay.side === "left" ? layout.leftSidewalkX + 4 : layout.rightSidewalkX + 4;
+      const sideW = layout.sidewalkWidth - 8;
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 4; col++) {
+          ctx.fillStyle = (row + col) % 2 === 0 ? mainColor : "#0f172a";
+          ctx.fillRect(sideX + col * (sideW / 4), y + bh / 2 - 16 + row * 8, sideW / 4, 8);
+        }
+      }
+
+      // Label inside road bay
+      ctx.fillStyle = mainColor;
+      ctx.font = "900 10px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isPickup ? "PICKUP" : "DROP", padX + roadPadW / 2, y + bh / 2);
+
+      // Animated waving passenger on sidewalk for PICKUP bays
+      if (isPickup) {
+        const frames = this.sprites.passengers[world.passengerVariant % this.sprites.passengers.length];
+        const frame = frames[Math.floor(time * 5) % frames.length];
+        const px = Math.floor(sideX + (sideW - frame.width) / 2);
+        const py = Math.floor(y + bh / 2 - frame.height - 6 + Math.sin(time * 6) * 2);
+        ctx.drawImage(frame, px, py);
+
+        // Floating yellow "!" pixel callout bubble
+        const bx = Math.floor(px + frame.width / 2 - 7);
+        const by = py - 18 + Math.round(Math.sin(time * 9) * 2);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(bx, by, 14, 14);
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, 14, 14);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "900 11px Consolas, monospace";
+        ctx.fillText("!", bx + 7, by + 7.5);
+      } else {
+        // Animated emerald drop-off beacon chevron
+        const cx = Math.floor(sideX + sideW / 2);
+        const cy = Math.floor(y + bh / 2 + 12 + Math.sin(time * 8) * 3);
+        ctx.fillStyle = "#4ade80";
+        ctx.fillRect(cx - 10, cy - 12, 20, 6);
+        ctx.fillRect(cx - 6, cy - 6, 12, 6);
+        ctx.fillRect(cx - 2, cy, 4, 6);
+      }
+
+      ctx.restore();
+    }
+
+    _drawProps(ctx, props, level, time) {
+      const s = this.sprites;
+      const lampSprite =
+        level.id === 5 ? s.lampNeon : level.id === 3 || level.id === 4 ? s.lampCyan : s.lampWarm;
+
+      for (const prop of props) {
+        const px = Math.floor(prop.x);
+        const py = Math.floor(prop.y);
+
+        if (prop.kind === "lamp") {
+          ctx.drawImage(lampSprite, px, py);
+          // Soft pixel lamp halo at night/dusk
+          if (level.id >= 3) {
+            ctx.fillStyle =
+              level.id === 5
+                ? "rgba(244, 114, 182, 0.16)"
+                : "rgba(103, 232, 249, 0.14)";
+            ctx.fillRect(px - 6, py - 4, 28, 20);
+          }
+        } else if (prop.kind === "tree") {
+          ctx.drawImage(s.tree, px, py);
+        } else if (prop.kind === "autumnTree") {
+          ctx.drawImage(s.autumnTree, px, py);
+        } else if (prop.kind === "market") {
+          const stall =
+            prop.variant === 0 ? s.marketRed : prop.variant === 1 ? s.marketBlue : s.marketGold;
+          ctx.drawImage(stall, px, py);
+        } else if (prop.kind === "boat") {
+          ctx.drawImage(s.boat, px, py + Math.round(Math.sin(time * 2.5 + px) * 2));
+        } else if (prop.kind === "buoy") {
+          const blink = Math.floor(time * 3 + py * 0.05) % 2 === 0;
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(px + 8, py + 8, 14, 14);
+          ctx.fillStyle = blink ? "#ef4444" : "#f8fafc";
+          ctx.fillRect(px + 10, py + 10, 10, 10);
+        } else if (prop.kind === "radar") {
+          ctx.drawImage(s.radarPad, px, py);
+        } else if (prop.kind.startsWith("building_")) {
+          const groupKey = prop.kind.replace("building_", "");
+          const list = s.buildings[groupKey] || s.buildings.downtown;
+          const bSprite = list[prop.variant % list.length];
+          ctx.drawImage(bSprite, px, py);
+        }
+      }
+    }
+
+    _drawBoostPads(ctx, items, time) {
+      const phase = Math.floor(time * 10) % 3;
+
+      for (const item of items) {
+        if (item.type !== "boost") continue;
+        const x = Math.floor(item.x - item.width / 2);
+        const y = Math.floor(item.y - item.height / 2);
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        ctx.fillRect(x, y, item.width, item.height);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, item.width - 2, item.height - 2);
+
+        // 3 animated upward chevron arrows
+        for (let i = 0; i < 3; i++) {
+          const lit = (2 - i) === phase;
+          ctx.fillStyle = lit ? "#fef08a" : "#38bdf8";
+          const cy = y + 10 + i * 13;
+          ctx.fillRect(x + 7, cy + 4, 6, 4);
+          ctx.fillRect(x + 12, cy, 10, 4);
+          ctx.fillRect(x + 21, cy + 4, 6, 4);
+        }
+      }
+    }
+
+    _drawItems(ctx, items, time) {
+      const s = this.sprites;
+      const coinFrame = s.coinFrames[Math.floor(time * 8) % s.coinFrames.length];
+
+      for (const item of items) {
+        if (item.collected || item.hit || item.type === "boost") continue;
+        const cx = Math.floor(item.x);
+        const cy = Math.floor(item.y);
+
+        if (item.type === "coin") {
+          const bob = Math.round(Math.sin(time * 6 + cx * 0.1) * 2);
+          ctx.fillStyle = "rgba(0,0,0,0.32)";
+          ctx.fillRect(cx - 6, cy + 8, 12, 4);
+          ctx.drawImage(coinFrame, cx - Math.floor(coinFrame.width / 2), cy - Math.floor(coinFrame.height / 2) + bob);
+        } else if (item.type === "fuel") {
+          const bob = Math.round(Math.sin(time * 5 + cy * 0.05) * 2);
+          ctx.fillStyle = "rgba(74, 222, 128, 0.24)";
+          ctx.fillRect(cx - 15, cy - 17 + bob, 30, 34);
+          ctx.drawImage(s.fuel, cx - Math.floor(s.fuel.width / 2), cy - Math.floor(s.fuel.height / 2) + bob);
+        } else if (item.type === "cone") {
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.fillRect(cx - 10, cy + 8, 20, 4);
+          ctx.drawImage(s.cone, cx - Math.floor(s.cone.width / 2), cy - Math.floor(s.cone.height / 2));
+        } else if (item.type === "barrier") {
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.fillRect(cx - 22, cy + 8, 44, 5);
+          ctx.drawImage(s.barrier, cx - Math.floor(s.barrier.width / 2), cy - Math.floor(s.barrier.height / 2));
+        }
+      }
+    }
+
+    _drawTraffic(ctx, traffic, level) {
+      const s = this.sprites;
+      for (const car of traffic) {
+        const sprite = s.traffic[car.variant % s.traffic.length];
+        const hw = Math.floor(sprite.width / 2);
+        const hh = Math.floor(sprite.height / 2);
+        const cx = Math.floor(car.x);
+        const cy = Math.floor(car.y);
+
+        // Headlight glow at dusk/night levels
+        if (level.id >= 3) {
+          const beam = ctx.createLinearGradient(cx, cy - hh, cx, cy - hh - 28);
+          beam.addColorStop(0, "rgba(254, 249, 195, 0.28)");
+          beam.addColorStop(1, "rgba(254, 249, 195, 0)");
+          ctx.fillStyle = beam;
+          ctx.fillRect(cx - hw + 2, cy - hh - 28, sprite.width - 4, 28);
+        }
+
+        // Shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+        ctx.fillRect(cx - hw + 3, cy - hh + 4, sprite.width, sprite.height);
+
+        ctx.drawImage(sprite, cx - hw, cy - hh);
+      }
+    }
+
+    _drawPlayerTaxi(ctx, player, level, world, time) {
+      const sprite = this.sprites.taxi;
+      const hw = Math.floor(sprite.width / 2);
+      const hh = Math.floor(sprite.height / 2);
+
+      // Blink softly after a bump
+      if (world && world.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) {
+        ctx.globalAlpha = 0.55;
+      }
+
+      ctx.save();
+      ctx.translate(Math.floor(player.x), Math.floor(player.y));
+      if (world && world.playerTilt) {
+        ctx.rotate(world.playerTilt);
+      }
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(-hw + 3, -hh + 5, sprite.width, sprite.height);
+
+      // Boost energy aura
+      if (world && world.boostTimer > 0) {
+        ctx.strokeStyle = Math.floor(time * 20) % 2 === 0 ? "#38bdf8" : "#facc15";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-hw - 3, -hh - 3, sprite.width + 6, sprite.height + 6);
+      }
+
+      // Crisp headlight cones
+      const beam = ctx.createLinearGradient(0, -hh, 0, -hh - 54);
+      beam.addColorStop(0, "rgba(254, 240, 138, 0.42)");
+      beam.addColorStop(1, "rgba(254, 240, 138, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 4, -hh + 2);
+      ctx.lineTo(-hw - 10, -hh - 54);
+      ctx.lineTo(hw + 10, -hh - 54);
+      ctx.lineTo(hw - 4, -hh + 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Pixel taxi sprite (drawn crisp at 36x56 logical pixels)
+      ctx.drawImage(sprite, -hw, -hh, sprite.width, sprite.height);
+
+      // Small roof passenger status dot (green when occupied, pulsing yellow when empty)
+      const dotColor = world && world.hasPassenger
+        ? "#4ade80"
+        : Math.floor(time * 4) % 2 === 0 ? "#facc15" : "#fef08a";
+      ctx.fillStyle = dotColor;
+      ctx.fillRect(-3, -2, 6, 4);
+
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
+    _drawObjectiveGuide(ctx, player, world, layout, time) {
+      const bay = world.activeBay;
+      const targetX = bay.side === "left" ? layout.left + 32 : layout.right - 32;
+      const targetY = bay.y + bay.height / 2;
+      const dx = targetX - player.x;
+      const dy = targetY - player.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < 70) return;
+
+      const angle = Math.atan2(dy, dx);
+      const color = bay.type === "PICKUP" ? "#facc15" : "#4ade80";
+      const radius = 44 + Math.sin(time * 8) * 3;
+      const ax = player.x + Math.cos(angle) * radius;
+      const ay = player.y + Math.sin(angle) * radius;
+
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-6, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawParticles(ctx, particles) {
+      for (const pt of particles) {
+        const alpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.floor(pt.x - pt.size / 2), Math.floor(pt.y - pt.size / 2), pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _drawPopups(ctx, popups) {
+      ctx.save();
+      ctx.font = "900 13px Consolas, 'Cascadia Code', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (const pop of popups) {
+        const alpha = Math.max(0, Math.min(1, (pop.life / pop.maxLife) * 1.4));
+        ctx.globalAlpha = alpha;
+        const x = Math.floor(pop.x);
+        const y = Math.floor(pop.y);
+        // Crisp pixel shadow
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText(pop.text, x + 2, y + 2);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, x, y);
+      }
+      ctx.restore();
+    }
+
+    _drawObjectiveBadge(ctx, level, world, state) {
+      if (!world || state === TaxiRush.CONFIG.STATES.TITLE) return;
+
+      const isPickup = !world.hasPassenger;
+      const color = isPickup ? "#facc15" : "#4ade80";
+      const label = isPickup ? "FIND PICKUP BAY" : "HEAD TO DROP BAY";
+      const x = 12;
+      const y = 12;
+      const w = 166;
+      const h = 44;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.84)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+
+      // Indicator square
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 10, y + 10, 8, 8);
+
+      ctx.fillStyle = color;
+      ctx.font = "700 10px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText(label, x + 24, y + 9);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      const statusText = world.boostTimer > 0
+        ? "TURBO BOOST!"
+        : `Fares: ${isPickup ? "Empty Cab" : "Passenger Aboard"}`;
+      ctx.fillText(statusText, x + 10, y + 24);
+      ctx.restore();
+    }
+
+    _drawLevelBanner(ctx, level, layout) {
+      const badgeW = 192;
+      const badgeH = 44;
+      const x = this.logicalWidth - badgeW - 12;
+      const y = 12;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.84)";
+      ctx.fillRect(x, y, badgeW, badgeH);
+      ctx.strokeStyle = level.palette.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, badgeW - 2, badgeH - 2);
+
+      ctx.fillStyle = level.palette.accent;
+      ctx.font = "700 10px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText(`LEVEL ${level.id}/${TaxiRush.CONFIG.TOTAL_LEVELS} · ${level.lanes} LANES`, x + 10, y + 9);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(level.name, x + 10, y + 22);
+
+      // Subtle lane guide ticks at bottom edge
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = level.palette.accent;
+      for (let i = 0; i < level.lanes; i++) {
+        const cx = Math.floor(layout.left + layout.laneWidth * (i + 0.5));
+        ctx.fillRect(cx - 10, this.logicalHeight - 6, 20, 3);
+      }
+      ctx.restore();
+    }
+
+    _drawDebugPanel(ctx, snapshot, layout) {
+      const w = snapshot.world;
+      const lines = [
+        `CANVAS  ${this.logicalWidth}x${this.logicalHeight} (dpr ${this.dpr.toFixed(1)})`,
+        `STATE   ${snapshot.state}  LVL ${snapshot.level.id}`,
+        `FPS     ${snapshot.fps.toFixed(0)}  dt ${(snapshot.lastDt * 1000).toFixed(1)}ms`,
+        `TICKS   ${snapshot.fixedTicks}  FRAMES ${snapshot.frameCount}`,
+        `ROAD    [${layout.left.toFixed(0)}..${layout.right.toFixed(0)}] lane ${layout.laneWidth.toFixed(0)}`,
+        `TAXI    (${snapshot.player.x.toFixed(0)}, ${snapshot.player.y.toFixed(0)})`,
+        w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  fx ${w.particles.length}` : "WORLD   none",
+        w ? `OBJECT  ${w.hasPassenger ? "DROPOFF" : "PICKUP"}  boost ${w.boostTimer.toFixed(1)}s` : "",
+      ].filter(Boolean);
+
+      const panelX = 12;
+      const panelY = 66;
+      const panelW = 248;
+      const lineH = 15;
+      const panelH = lines.length * lineH + 16;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.88)";
+      ctx.fillRect(panelX, panelY, panelW, panelH);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.6)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(panelX + 1, panelY + 1, panelW - 2, panelH - 2);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "11px Consolas, 'Cascadia Code', monospace";
+      ctx.textBaseline = "top";
+
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], panelX + 10, panelY + 9 + i * lineH);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  TaxiRush.Renderer = Renderer;
+})(window);
