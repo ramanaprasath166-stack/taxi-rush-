@@ -126,6 +126,7 @@
     ui.hudScore.textContent = String(snapshot.score);
     ui.hudFares.textContent = `${snapshot.faresCompleted} / ${snapshot.level.targetFares}`;
     ui.hudTime.textContent = `${snapshot.timeRemaining.toFixed(1)}s`;
+    ui.hudTime.classList.toggle("hud-urgent", snapshot.state === STATES.PLAYING && snapshot.timeRemaining <= 10);
     ui.hudState.textContent = TaxiRush.CONFIG.STATE_LABELS[snapshot.state] || snapshot.state;
 
     ui.btnPause.textContent = snapshot.state === STATES.PAUSED ? "Resume" : "Pause";
@@ -159,7 +160,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 3 · Keyboard + Mouse Control";
+      ui.overlayEyebrow.textContent = "Phase 4 · Core Taxi Mechanics";
       ui.overlayTitle.textContent = "Taxi Rush";
       ui.overlayMessage.textContent = `Level ${level.id}: ${level.name} — ${level.subtitle}`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
@@ -173,9 +174,11 @@
       addActionButton(ui.overlayActions, "Restart Level", "btn btn-secondary", () => engine.restartLevel());
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
     } else if (state === STATES.LEVEL_COMPLETE) {
+      const f = engine.world ? engine.world.fares : null;
+      const extra = f ? ` · Best Streak: x${Math.max(1, f.bestStreak)} · Score: ${engine.score}` : "";
       ui.overlayEyebrow.textContent = "Level Cleared";
       ui.overlayTitle.textContent = `${level.name} Complete`;
-      ui.overlayMessage.textContent = engine.endReason || "Proceed to the next city district.";
+      ui.overlayMessage.textContent = (engine.endReason || "Proceed to the next city district.") + extra;
       addActionButton(
         ui.overlayActions,
         `Start Level ${level.id + 1}`,
@@ -184,15 +187,19 @@
       );
       addActionButton(ui.overlayActions, "Replay Level", "btn btn-secondary", () => engine.restartLevel());
     } else if (state === STATES.GAME_OVER) {
+      const f = engine.world ? engine.world.fares : null;
+      const extra = f ? ` · Fares: ${engine.faresCompleted}/${level.targetFares} · Score: ${engine.score}` : "";
       ui.overlayEyebrow.textContent = `Level ${level.id} · ${level.name}`;
-      ui.overlayTitle.textContent = "Time Up";
-      ui.overlayMessage.textContent = engine.endReason || "Try this level again.";
+      ui.overlayTitle.textContent = engine.world && engine.world.taxi.integrity <= 0 ? "Taxi Disabled" : "Time Up";
+      ui.overlayMessage.textContent = (engine.endReason || "Try this level again.") + extra;
       addActionButton(ui.overlayActions, "Retry Level", "btn btn-primary", () => engine.restartLevel());
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
     } else if (state === STATES.VICTORY) {
+      const f = engine.world ? engine.world.fares : null;
+      const extra = f ? ` · Final Score: ${engine.score} · Best Streak: x${Math.max(1, f.bestStreak)}` : "";
       ui.overlayEyebrow.textContent = "5 / 5 Levels Cleared";
       ui.overlayTitle.textContent = "Rush Complete!";
-      ui.overlayMessage.textContent = engine.endReason || "All five levels completed.";
+      ui.overlayMessage.textContent = (engine.endReason || "All five levels completed.") + extra;
       addActionButton(ui.overlayActions, "Play Again", "btn btn-primary", () => engine.startGame(0));
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
     }

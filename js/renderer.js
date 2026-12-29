@@ -66,9 +66,10 @@
         this._drawProps(ctx, world.props, level, time);
       }
 
-      // 6. On-road boost pads (drawn under cars)
+      // 6. On-road boost pads & oil slicks (drawn under cars)
       if (world) {
         this._drawBoostPads(ctx, world.items, time);
+        this._drawOilSlicks(ctx, world.items, time);
       }
 
       // 7. Interactive road collectibles & hazards (coins, fuel, cones, barriers)
@@ -332,8 +333,11 @@
     _drawObjectiveBay(ctx, world, layout, time) {
       const bay = world.activeBay;
       const isPickup = bay.type === "PICKUP";
-      const mainColor = isPickup ? "#facc15" : "#4ade80";
-      const bgAlpha = 0.2 + (Math.sin(time * 7) + 1) * 0.08;
+      const arch = bay.archetype || { label: "FARE", color: "#facc15" };
+      const mainColor = isPickup ? arch.color : "#4ade80";
+      const ratio = world.fares ? world.fares.getDeadlineRatio() : 1;
+      const urgent = ratio < 0.3 && Math.floor(time * 10) % 2 === 0;
+      const bgAlpha = 0.2 + (Math.sin(time * (urgent ? 14 : 7)) + 1) * 0.09;
       const y = Math.floor(bay.y);
       const bh = bay.height;
       const roadPadW = 58;
@@ -345,10 +349,13 @@
       ctx.fillStyle = isPickup
         ? `rgba(250, 204, 21, ${bgAlpha})`
         : `rgba(74, 222, 128, ${bgAlpha})`;
+      if (isPickup && arch.id === "VIP") {
+        ctx.fillStyle = `rgba(244, 114, 182, ${bgAlpha + 0.05})`;
+      }
       ctx.fillRect(padX, y, roadPadW, bh);
 
       // Dashed pixel border around bay
-      ctx.strokeStyle = mainColor;
+      ctx.strokeStyle = urgent ? "#f87171" : mainColor;
       ctx.lineWidth = 3;
       ctx.setLineDash([8, 6]);
       ctx.strokeRect(padX + 1.5, y + 1.5, roadPadW - 3, bh - 3);
@@ -365,11 +372,20 @@
       }
 
       // Label inside road bay
-      ctx.fillStyle = mainColor;
+      ctx.fillStyle = urgent ? "#fca5a5" : mainColor;
       ctx.font = "900 10px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(isPickup ? "PICKUP" : "DROP", padX + roadPadW / 2, y + bh / 2);
+      ctx.fillText(isPickup ? (arch.id === "STANDARD" ? "PICKUP" : arch.label) : "DROP", padX + roadPadW / 2, y + bh / 2 - 6);
+
+      // Compact deadline bar inside the bay
+      const barW = roadPadW - 14;
+      const barX = padX + 7;
+      const barY = y + bh / 2 + 8;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(barX, barY, barW, 6);
+      ctx.fillStyle = ratio > 0.5 ? "#4ade80" : ratio > 0.28 ? "#facc15" : "#ef4444";
+      ctx.fillRect(barX + 1, barY + 1, Math.max(0, Math.round((barW - 2) * ratio)), 4);
 
       // Animated waving passenger on sidewalk for PICKUP bays
       if (isPickup) {
@@ -379,17 +395,17 @@
         const py = Math.floor(y + bh / 2 - frame.height - 6 + Math.sin(time * 6) * 2);
         ctx.drawImage(frame, px, py);
 
-        // Floating yellow "!" pixel callout bubble
+        // Floating "!" or "V" callout bubble
         const bx = Math.floor(px + frame.width / 2 - 7);
         const by = py - 18 + Math.round(Math.sin(time * 9) * 2);
-        ctx.fillStyle = "#facc15";
+        ctx.fillStyle = mainColor;
         ctx.fillRect(bx, by, 14, 14);
         ctx.strokeStyle = "#0f172a";
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, 14, 14);
         ctx.fillStyle = "#0f172a";
-        ctx.font = "900 11px Consolas, monospace";
-        ctx.fillText("!", bx + 7, by + 7.5);
+        ctx.font = "900 10px Consolas, monospace";
+        ctx.fillText(arch.id === "VIP" ? "V" : "!", bx + 7, by + 7.5);
       } else {
         // Animated emerald drop-off beacon chevron
         const cx = Math.floor(sideX + sideW / 2);
@@ -475,12 +491,32 @@
       }
     }
 
+    _drawOilSlicks(ctx, items, time) {
+      for (const item of items) {
+        if (item.type !== "oil") continue;
+        const cx = Math.floor(item.x);
+        const cy = Math.floor(item.y);
+        // Glossy pixel puddle silhouette
+        ctx.fillStyle = "#09090b";
+        ctx.fillRect(cx - 18, cy - 8, 36, 16);
+        ctx.fillRect(cx - 12, cy - 12, 24, 24);
+        ctx.fillRect(cx - 22, cy - 4, 44, 8);
+        // Iridescent animated oil sheen pixels
+        const shimmer = Math.floor(time * 5) % 2 === 0;
+        ctx.fillStyle = shimmer ? "rgba(168, 85, 247, 0.72)" : "rgba(56, 189, 248, 0.68)";
+        ctx.fillRect(cx - 10, cy - 5, 10, 4);
+        ctx.fillRect(cx + 4, cy + 2, 10, 4);
+        ctx.fillStyle = shimmer ? "rgba(56, 189, 248, 0.65)" : "rgba(244, 114, 182, 0.65)";
+        ctx.fillRect(cx - 2, cy - 1, 8, 4);
+      }
+    }
+
     _drawItems(ctx, items, time) {
       const s = this.sprites;
       const coinFrame = s.coinFrames[Math.floor(time * 8) % s.coinFrames.length];
 
       for (const item of items) {
-        if (item.collected || item.hit || item.type === "boost") continue;
+        if (item.collected || item.hit || item.type === "boost" || item.type === "oil") continue;
         const cx = Math.floor(item.x);
         const cy = Math.floor(item.y);
 
@@ -661,18 +697,23 @@
     _drawObjectiveBadge(ctx, level, world, state) {
       if (!world || state === TaxiRush.CONFIG.STATES.TITLE) return;
 
+      const fares = world.fares;
       const isPickup = !world.hasPassenger;
-      const color = isPickup ? "#facc15" : "#4ade80";
-      const label = isPickup ? "FIND PICKUP BAY" : "HEAD TO DROP BAY";
+      const arch = fares ? fares.currentArchetype : { id: "STANDARD", label: "FARE", color: "#facc15" };
+      const ratio = fares ? fares.getDeadlineRatio() : 1;
+      const timeLeft = fares ? fares.fareTimer : 0;
+      const streak = fares ? fares.streak : 0;
+      const color = isPickup ? arch.color : "#4ade80";
+      const label = isPickup ? `PICKUP ${arch.label}` : `DROP ${arch.label}`;
       const x = 12;
       const y = 12;
-      const w = 166;
-      const h = 44;
+      const w = 178;
+      const h = 54;
 
       ctx.save();
-      ctx.fillStyle = "rgba(11, 15, 23, 0.84)";
+      ctx.fillStyle = "rgba(11, 15, 23, 0.88)";
       ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = ratio < 0.28 ? "#ef4444" : color;
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 
@@ -685,12 +726,29 @@
       ctx.textBaseline = "top";
       ctx.fillText(label, x + 24, y + 9);
 
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
-      const statusText = world.boostTimer > 0
-        ? "TURBO BOOST!"
-        : `Fares: ${isPickup ? "Empty Cab" : "Passenger Aboard"}`;
-      ctx.fillText(statusText, x + 10, y + 24);
+      // Deadline timer text right-aligned
+      ctx.textAlign = "right";
+      ctx.fillStyle = ratio < 0.28 ? "#f87171" : "#e2e8f0";
+      ctx.fillText(`${timeLeft.toFixed(1)}s`, x + w - 10, y + 9);
+      ctx.textAlign = "left";
+
+      // Per-fare deadline progress bar
+      const barW = w - 20;
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x + 10, y + 25, barW, 8);
+      ctx.fillStyle = ratio > 0.5 ? "#4ade80" : ratio > 0.28 ? "#facc15" : "#ef4444";
+      ctx.fillRect(x + 10, y + 25, Math.max(0, Math.round(barW * ratio)), 8);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 10px Consolas, monospace";
+      const subText = world.taxi && world.taxi.oilTimer > 0
+        ? "SLIPPING! OIL!"
+        : streak > 1
+          ? `STREAK x${streak} BONUS`
+          : world.boostTimer > 0
+            ? "TURBO BOOST!"
+            : isPickup ? "DRIVE TO YELLOW BAY" : "DRIVE TO GREEN BAY";
+      ctx.fillText(subText, x + 10, y + 38);
       ctx.restore();
     }
 
@@ -845,17 +903,20 @@
 
     _drawControlHud(ctx, world, input, state) {
       if (!world || !input || state === TaxiRush.CONFIG.STATES.TITLE) return;
-      const cfg = TaxiRush.CONFIG.PLAYER;
-      const hornReady = 1 - Math.min(1, world.hornCooldown / cfg.HORN_COOLDOWN);
-      const dashReady = 1 - Math.min(1, world.dashCooldown / cfg.DASH_COOLDOWN);
+      const taxi = world.taxi;
+      const hornReady = taxi ? taxi.getHornCharge() : 1;
+      const dashReady = taxi ? taxi.getDashCharge() : 1;
+      const integrity = taxi ? taxi.integrity : 4;
+      const maxIntegrity = taxi ? taxi.maxIntegrity : 4;
+      const speedKmh = taxi ? Math.round(taxi.speedKmh) : 60;
 
       const x = 12;
-      const y = this.logicalHeight - 54;
-      const w = 164;
-      const h = 42;
+      const y = this.logicalHeight - 68;
+      const w = 176;
+      const h = 56;
 
       ctx.save();
-      ctx.fillStyle = "rgba(11, 15, 23, 0.82)";
+      ctx.fillStyle = "rgba(11, 15, 23, 0.86)";
       ctx.fillRect(x, y, w, h);
       ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
       ctx.lineWidth = 1.5;
@@ -870,22 +931,38 @@
       ctx.textBaseline = "top";
       ctx.fillText(device, x + 8, y + 6);
 
+      ctx.textAlign = "right";
+      ctx.fillStyle = taxi && taxi.isBoosted() ? "#38bdf8" : "#f8fafc";
+      ctx.fillText(`${speedKmh} KM/H`, x + w - 8, y + 6);
+      ctx.textAlign = "left";
+
+      // Integrity / hull pips
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.fillText("HULL", x + 8, y + 22);
+      for (let i = 0; i < maxIntegrity; i++) {
+        const px = x + 38 + i * 16;
+        ctx.fillStyle = i < integrity
+          ? (integrity === 1 ? "#ef4444" : integrity === 2 ? "#facc15" : "#4ade80")
+          : "#1e293b";
+        ctx.fillRect(px, y + 22, 13, 8);
+      }
+
       // Horn bar
       ctx.fillStyle = "#e2e8f0";
-      ctx.font = "700 9px Consolas, monospace";
-      ctx.fillText("HORN", x + 8, y + 22);
+      ctx.fillText("HORN", x + 8, y + 38);
       ctx.fillStyle = "#1e293b";
-      ctx.fillRect(x + 36, y + 23, 40, 7);
+      ctx.fillRect(x + 38, y + 39, 44, 7);
       ctx.fillStyle = hornReady >= 1 ? "#facc15" : "#ca8a04";
-      ctx.fillRect(x + 36, y + 23, Math.round(40 * hornReady), 7);
+      ctx.fillRect(x + 38, y + 39, Math.round(44 * hornReady), 7);
 
       // Dash bar
       ctx.fillStyle = "#e2e8f0";
-      ctx.fillText("DASH", x + 86, y + 22);
+      ctx.fillText("DASH", x + 90, y + 38);
       ctx.fillStyle = "#1e293b";
-      ctx.fillRect(x + 114, y + 23, 40, 7);
+      ctx.fillRect(x + 120, y + 39, 44, 7);
       ctx.fillStyle = dashReady >= 1 ? "#38bdf8" : "#0369a1";
-      ctx.fillRect(x + 114, y + 23, Math.round(40 * dashReady), 7);
+      ctx.fillRect(x + 120, y + 39, Math.round(44 * dashReady), 7);
 
       ctx.restore();
     }
@@ -904,7 +981,7 @@
       ].filter(Boolean);
 
       const panelX = 12;
-      const panelY = 66;
+      const panelY = 74;
       const panelW = 248;
       const lineH = 15;
       const panelH = lines.length * lineH + 16;
