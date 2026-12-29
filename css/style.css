@@ -325,6 +325,60 @@ body {
   margin-bottom: 0;
 }
 
+.menu-summary {
+  margin: 0;
+  padding: 8px 10px;
+  text-align: center;
+  color: var(--text-muted);
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.menu-instructions {
+  margin: 0;
+  padding: 12px 16px 12px 34px;
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.menu-instructions li + li {
+  margin-top: 6px;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+
+.settings-select {
+  min-width: 150px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font: inherit;
+}
+
 .star-row {
   text-align: center;
   font-size: 1.7rem;

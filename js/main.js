@@ -2,6 +2,33 @@
   "use strict";
 
   const TaxiRush = (global.TaxiRush = global.TaxiRush || {});
+  const SETTINGS_KEY = "taxiRush.settings.v1";
+
+  function loadSettings() {
+    const defaults = { mouseMode: "follow", showTips: true };
+    try {
+      const stored = global.localStorage && global.localStorage.getItem(SETTINGS_KEY);
+      if (!stored) return defaults;
+      const parsed = JSON.parse(stored);
+      return {
+        mouseMode: parsed.mouseMode === "drag" ? "drag" : "follow",
+        showTips: parsed.showTips !== false,
+      };
+    } catch (error) {
+      console.warn("Unable to load saved game settings.", error);
+      return defaults;
+    }
+  }
+
+  function saveSettings(settings) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      }
+    } catch (error) {
+      console.warn("Unable to save game settings.", error);
+    }
+  }
 
   function init() {
     const canvas = document.getElementById("gameCanvas");
@@ -39,6 +66,8 @@
     const input = new TaxiRush.InputManager(global, canvas);
     const world = new TaxiRush.WorldSystem();
     const progression = new TaxiRush.ProgressionManager(TaxiRush.CONFIG.TOTAL_LEVELS);
+    const settings = loadSettings();
+    input.setMouseMode(settings.mouseMode);
 
     const engine = new TaxiRush.GameEngine({
       renderer,
@@ -46,14 +75,20 @@
       world,
       progression,
       callbacks: {
-        onStateChange: () => syncOverlay(engine, ui),
-        onLevelLoad: () => syncLevelSelectors(engine, ui),
+        onStateChange: (state, instance) => syncOverlay(instance, ui),
+        onLevelLoad: () => {
+          if (world.training) world.training.dismissed = !settings.showTips;
+          syncLevelSelectors(engine, ui);
+        },
         onHudUpdate: (snapshot) => syncHud(snapshot, ui),
       },
     });
 
     engine.registerSystem(world);
     world.reset(engine.level, engine);
+    if (world.training) world.training.dismissed = !settings.showTips;
+    ui.menuScreen = "main";
+    ui.settings = settings;
 
     buildLevelControls(engine, ui);
     wireToolbar(engine, ui);
@@ -85,7 +120,9 @@
       card.addEventListener("click", () => {
         if (engine.progression && !engine.progression.isLevelUnlocked(index)) return;
         engine.selectLevel(index);
+        ui.menuScreen = "levels";
         syncLevelSelectors(engine, ui);
+        syncOverlay(engine, ui);
       });
       ui.levelPicker.appendChild(card);
 
@@ -113,7 +150,10 @@
       });
     }
     ui.btnDebug.addEventListener("click", () => engine.toggleDebug());
-    ui.btnTitle.addEventListener("click", () => engine.returnToTitle());
+    ui.btnTitle.addEventListener("click", () => {
+      ui.menuScreen = "main";
+      engine.returnToTitle();
+    });
     if (ui.btnResetProgress) {
       ui.btnResetProgress.addEventListener("click", () => {
         if (engine.progression) {
@@ -154,8 +194,8 @@
 
       const badge = !unlocked
         ? "LOCKED"
-        : record && record.bestStars > 0
-          ? renderStars(record.bestStars)
+        : record && record.bestScore > 0
+          ? `BEST ${record.bestScore}`
           : level.isTraining ? "GUIDE" : "OPEN";
 
       btn.innerHTML =
@@ -273,22 +313,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 16 · Live HUD";
-      ui.overlayTitle.textContent = "Taxi Rush";
-      const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
-      ui.overlayMessage.textContent =
-        level.id === 2
-          ? `Level 2: Midtown — Read amber/red signals, use hazard warnings to switch lanes, collect recovery fuel, and complete 4 fares before time expires.`
-          : level.id === 3
-            ? `Level 3: Highway Express — Merge across four lanes, enter numbered cyan gates, and complete 6 long-route fares before 72 seconds expire.`
-          : level.id === 4
-            ? `Level 4: Night City Rush — Manage the draining reserve, beat timed cyan gates, avoid stacked hazards, obey lights, and complete 7 fares.`
-          : level.id === 5
-            ? `Level 5: Grand Taxi Challenge — Complete 5 passenger missions while combining rain, timed gates, intersections, stacked hazards, traffic, and the draining reserve.`
-          : `Level ${level.id}: ${level.name} — ${level.subtitle} (${unlocked}/5 Unlocked)`;
-      addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
-        engine.startGame(engine.selectedLevelIndex);
-      });
+      renderTitleScreen(engine, ui);
     } else if (state === STATES.PAUSED) {
       ui.overlayEyebrow.textContent = `Level ${level.id} · ${level.name}`;
       ui.overlayTitle.textContent = "Paused";
@@ -345,6 +370,134 @@
       addActionButton(ui.overlayActions, "Play Again", "btn btn-primary", () => engine.startGame(0));
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
     }
+  }
+
+  function renderTitleScreen(engine, ui) {
+    const level = engine.level;
+    const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
+    const screen = ui.menuScreen || "main";
+
+    ui.overlayEyebrow.textContent = "Phase 17 · Taxi Rush";
+    ui.levelPicker.style.display = screen === "levels" ? "grid" : "none";
+    ui.overlayDetails.innerHTML = "";
+
+    if (screen === "main") {
+      ui.overlayTitle.textContent = "Taxi Rush";
+      ui.overlayMessage.textContent = `Choose a route and build your taxi career. ${unlocked} of ${TaxiRush.CONFIG.TOTAL_LEVELS} levels unlocked.`;
+      const record = engine.progression
+        ? engine.progression.getLevelRecord(level.id)
+        : { bestScore: 0 };
+      const summary = document.createElement("p");
+      summary.className = "menu-summary";
+      summary.textContent = `Selected: Level ${level.id} · ${level.name}   |   Best score: ${record.bestScore}`;
+      ui.overlayDetails.appendChild(summary);
+      addActionButton(ui.overlayActions, "Play", "btn btn-primary", () => {
+        ui.menuScreen = "levels";
+        syncOverlay(engine, ui);
+      });
+      addActionButton(ui.overlayActions, "How to Play", "btn btn-secondary", () => {
+        ui.menuScreen = "how";
+        syncOverlay(engine, ui);
+      });
+      addActionButton(ui.overlayActions, "Settings", "btn btn-secondary", () => {
+        ui.menuScreen = "settings";
+        syncOverlay(engine, ui);
+      });
+      return;
+    }
+
+    if (screen === "levels") {
+      ui.overlayTitle.textContent = "Select a Level";
+      ui.overlayMessage.textContent = `${level.name} — ${level.subtitle}`;
+      const record = engine.progression
+        ? engine.progression.getLevelRecord(level.id)
+        : { bestScore: 0, bestStars: 0 };
+      const detail = document.createElement("p");
+      detail.className = "menu-summary";
+      detail.textContent = `Level ${level.id} · ${level.targetFares} passenger missions · Best score: ${record.bestScore} · Best rating: ${renderStars(record.bestStars)}`;
+      ui.overlayDetails.appendChild(detail);
+      addActionButton(ui.overlayActions, `Start ${level.shortName}`, "btn btn-primary", () => {
+        engine.startGame(engine.selectedLevelIndex);
+      });
+      addActionButton(ui.overlayActions, "Back", "btn btn-secondary", () => {
+        ui.menuScreen = "main";
+        syncOverlay(engine, ui);
+      });
+      return;
+    }
+
+    if (screen === "how") {
+      ui.overlayTitle.textContent = "How to Play";
+      ui.overlayMessage.textContent = "Pick up waiting passengers, then reach the matching drop-off bay before the fare deadline.";
+      const instructions = document.createElement("ul");
+      instructions.className = "menu-instructions";
+      [
+        "Steer with WASD / arrow keys, or use mouse steering.",
+        "Q / E changes lane. Space or right-click honks; Shift dashes.",
+        "Click passenger bays and safe items to set a steering target.",
+        "Watch signals, hazard warnings, gate lanes, taxi integrity, and reserve.",
+        "Complete required fares before the route timer expires. Optional objectives add score and stars.",
+      ].forEach((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        instructions.appendChild(item);
+      });
+      ui.overlayDetails.appendChild(instructions);
+      addActionButton(ui.overlayActions, "Back", "btn btn-secondary", () => {
+        ui.menuScreen = "main";
+        syncOverlay(engine, ui);
+      });
+      return;
+    }
+
+    ui.overlayTitle.textContent = "Settings";
+    ui.overlayMessage.textContent = "Your preferences are saved in this browser.";
+    const form = document.createElement("div");
+    form.className = "settings-form";
+    const modeRow = document.createElement("label");
+    modeRow.className = "settings-row";
+    modeRow.textContent = "Mouse steering";
+    const modeSelect = document.createElement("select");
+    modeSelect.className = "settings-select";
+    [
+      { value: "follow", label: "Follow pointer" },
+      { value: "drag", label: "Drag to steer" },
+    ].forEach((optionInfo) => {
+      const option = document.createElement("option");
+      option.value = optionInfo.value;
+      option.textContent = optionInfo.label;
+      modeSelect.appendChild(option);
+    });
+    modeSelect.value = ui.settings.mouseMode;
+    modeSelect.addEventListener("change", () => {
+      ui.settings.mouseMode = modeSelect.value;
+      engine.input.setMouseMode(ui.settings.mouseMode);
+      saveSettings(ui.settings);
+      syncHud(engine.getSnapshot(), ui);
+    });
+    modeRow.appendChild(modeSelect);
+    form.appendChild(modeRow);
+
+    const tipsRow = document.createElement("label");
+    tipsRow.className = "settings-row";
+    tipsRow.textContent = "Show Level 1 driving tips";
+    const tipsToggle = document.createElement("input");
+    tipsToggle.type = "checkbox";
+    tipsToggle.checked = ui.settings.showTips;
+    tipsToggle.addEventListener("change", () => {
+      ui.settings.showTips = tipsToggle.checked;
+      if (engine.world && engine.world.training) {
+        engine.world.training.dismissed = !ui.settings.showTips;
+      }
+      saveSettings(ui.settings);
+    });
+    tipsRow.appendChild(tipsToggle);
+    form.appendChild(tipsRow);
+    ui.overlayDetails.appendChild(form);
+    addActionButton(ui.overlayActions, "Back", "btn btn-secondary", () => {
+      ui.menuScreen = "main";
+      syncOverlay(engine, ui);
+    });
   }
 
   function renderObjectivesList(container, objectives) {

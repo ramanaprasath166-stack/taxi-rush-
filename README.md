@@ -1,14 +1,13 @@
-# Taxi Rush - Phase 16
+# Taxi Rush - Phase 17
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 16 - Live HUD
+## Phase 17 - Menu & Saved Progress
 
-- Shows level, score, fare progress, timer, and game state.
-- Shows live objective progress for the active route.
-- Shows taxi integrity or Night/Grand reserve for Levels 4–5.
-- Highlights time, fare deadline, reserve, integrity, traffic, and signal warnings.
-- Updates at 80 ms for smooth readable feedback without fixed-step changes.
+- Main menu offers Play, How to Play, and Settings screens.
+- Level selection shows unlocked/locked routes, best scores, and best star ratings.
+- Settings save mouse steering mode and Level 1 tutorial visibility in browser storage.
+- Level unlocks, best scores, stars, streaks, and completion counts continue to persist in local storage.
 
 ## Run
 
