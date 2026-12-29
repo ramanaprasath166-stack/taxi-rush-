@@ -20,6 +20,7 @@
       overlayTitle: document.getElementById("overlayTitle"),
       overlayMessage: document.getElementById("overlayMessage"),
       levelPicker: document.getElementById("levelPicker"),
+      overlayDetails: document.getElementById("overlayDetails"),
       overlayActions: document.getElementById("overlayActions"),
       levelStrip: document.getElementById("levelStrip"),
       btnPause: document.getElementById("btnPause"),
@@ -27,16 +28,19 @@
       btnMouseMode: document.getElementById("btnMouseMode"),
       btnDebug: document.getElementById("btnDebug"),
       btnTitle: document.getElementById("btnTitle"),
+      btnResetProgress: document.getElementById("btnResetProgress"),
     };
 
     const renderer = new TaxiRush.Renderer(canvas);
     const input = new TaxiRush.InputManager(global, canvas);
     const world = new TaxiRush.WorldSystem();
+    const progression = new TaxiRush.ProgressionManager(TaxiRush.CONFIG.TOTAL_LEVELS);
 
     const engine = new TaxiRush.GameEngine({
       renderer,
       input,
       world,
+      progression,
       callbacks: {
         onStateChange: () => syncOverlay(engine, ui),
         onLevelLoad: () => syncLevelSelectors(engine, ui),
@@ -75,6 +79,7 @@
         `<span class="lvl-num">L${level.id}</span>` +
         `<span class="lvl-name">${level.shortName}</span>`;
       card.addEventListener("click", () => {
+        if (engine.progression && !engine.progression.isLevelUnlocked(index)) return;
         engine.selectLevel(index);
         syncLevelSelectors(engine, ui);
       });
@@ -88,7 +93,7 @@
       pill.title = `Jump to Level ${level.id}: ${level.name}`;
       pill.textContent = `L${level.id}`;
       pill.addEventListener("click", () => {
-        engine.loadLevel(index, { keepState: false });
+        engine.loadLevel(index, { keepState: false, enforceUnlock: true });
       });
       ui.levelStrip.appendChild(pill);
     });
@@ -105,17 +110,66 @@
     }
     ui.btnDebug.addEventListener("click", () => engine.toggleDebug());
     ui.btnTitle.addEventListener("click", () => engine.returnToTitle());
+    if (ui.btnResetProgress) {
+      ui.btnResetProgress.addEventListener("click", () => {
+        if (engine.progression) {
+          engine.progression.resetProgress();
+          engine.selectLevel(0);
+          engine.returnToTitle();
+          syncLevelSelectors(engine, ui);
+          syncOverlay(engine, ui);
+        }
+      });
+    }
+  }
+
+  function renderStars(count) {
+    let out = "";
+    for (let i = 0; i < 3; i++) {
+      out += i < count ? "★" : "☆";
+    }
+    return out;
   }
 
   function syncLevelSelectors(engine, ui) {
     const activeIndex = engine.currentLevelIndex;
+    const prog = engine.progression;
 
     ui.levelPicker.querySelectorAll(".level-card-btn").forEach((btn) => {
-      btn.classList.toggle("selected", Number(btn.dataset.levelIndex) === activeIndex);
+      const idx = Number(btn.dataset.levelIndex);
+      const level = TaxiRush.LEVELS[idx];
+      const unlocked = prog ? prog.isLevelUnlocked(idx) : true;
+      const record = prog ? prog.getLevelRecord(level.id) : null;
+
+      btn.classList.toggle("selected", idx === activeIndex);
+      btn.classList.toggle("locked", !unlocked);
+      btn.disabled = !unlocked;
+      btn.title = unlocked
+        ? `Level ${level.id}: ${level.name}`
+        : `Complete Level ${level.id - 1} to unlock Level ${level.id}`;
+
+      const badge = !unlocked
+        ? "LOCKED"
+        : record && record.bestStars > 0
+          ? renderStars(record.bestStars)
+          : level.isTraining ? "GUIDE" : "OPEN";
+
+      btn.innerHTML =
+        `<span class="lvl-num">${unlocked ? `L${level.id}` : "LOCK"}</span>` +
+        `<span class="lvl-name">${level.shortName}</span>` +
+        `<span class="lvl-meta">${badge}</span>`;
     });
 
     ui.levelStrip.querySelectorAll(".btn-pill").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.levelIndex) === activeIndex);
+      const idx = Number(btn.dataset.levelIndex);
+      const unlocked = prog ? prog.isLevelUnlocked(idx) : true;
+      btn.classList.toggle("active", idx === activeIndex);
+      btn.classList.toggle("locked", !unlocked);
+      btn.disabled = !unlocked;
+      btn.textContent = unlocked ? `L${idx + 1}` : `L${idx + 1}`;
+      btn.title = unlocked
+        ? `Level ${idx + 1}: ${TaxiRush.LEVELS[idx].name}`
+        : `Complete Level ${idx} to unlock Level ${idx + 1}`;
     });
   }
 
@@ -157,12 +211,15 @@
 
     ui.overlay.classList.remove("hidden");
     ui.overlayActions.innerHTML = "";
+    if (ui.overlayDetails) ui.overlayDetails.innerHTML = "";
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 6 · City Training Route";
+      ui.overlayEyebrow.textContent = "Phase 7 · Objectives, Rewards & Unlocks";
       ui.overlayTitle.textContent = "Taxi Rush";
-      ui.overlayMessage.textContent = `Level ${level.id}: ${level.name} — ${level.subtitle}`;
+      const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
+      ui.overlayMessage.textContent =
+        `Level ${level.id}: ${level.name} — ${level.subtitle} (${unlocked}/5 Unlocked)`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
         engine.startGame(engine.selectedLevelIndex);
       });
@@ -170,38 +227,106 @@
       ui.overlayEyebrow.textContent = `Level ${level.id} · ${level.name}`;
       ui.overlayTitle.textContent = "Paused";
       ui.overlayMessage.textContent = "Game loop updates are paused. Resume or restart anytime.";
+      if (ui.overlayDetails && engine.progression) {
+        renderObjectivesList(
+          ui.overlayDetails,
+          engine.progression.getObjectives(level, engine, engine.world)
+        );
+      }
       addActionButton(ui.overlayActions, "Resume", "btn btn-primary", () => engine.togglePause());
       addActionButton(ui.overlayActions, "Restart Level", "btn btn-secondary", () => engine.restartLevel());
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
     } else if (state === STATES.LEVEL_COMPLETE) {
-      const f = engine.world ? engine.world.fares : null;
-      const extra = f ? ` · Best Streak: x${Math.max(1, f.bestStreak)} · Score: ${engine.score}` : "";
-      ui.overlayEyebrow.textContent = "Level Cleared";
+      const result = engine.lastResult;
+      ui.overlayEyebrow.textContent = result && result.newlyUnlockedLevel
+        ? `Level ${result.newlyUnlockedLevel} Unlocked!`
+        : "Level Cleared";
       ui.overlayTitle.textContent = `${level.name} Complete`;
-      ui.overlayMessage.textContent = (engine.endReason || "Proceed to the next city district.") + extra;
+      ui.overlayMessage.textContent = engine.endReason || "Proceed to the next city district.";
+      if (ui.overlayDetails && result) {
+        renderResultDetails(ui.overlayDetails, result);
+      }
       addActionButton(
         ui.overlayActions,
-        level.isTraining ? "Next: Midtown Market" : `Start Level ${level.id + 1}`,
+        level.isTraining ? "Start Level 2: Midtown" : `Start Level ${level.id + 1}`,
         "btn btn-primary",
         () => engine.nextLevel()
       );
       addActionButton(ui.overlayActions, "Replay Level", "btn btn-secondary", () => engine.restartLevel());
     } else if (state === STATES.GAME_OVER) {
-      const f = engine.world ? engine.world.fares : null;
-      const extra = f ? ` · Fares: ${engine.faresCompleted}/${level.targetFares} · Score: ${engine.score}` : "";
+      const result = engine.lastResult;
       ui.overlayEyebrow.textContent = `Level ${level.id} · ${level.name}`;
       ui.overlayTitle.textContent = engine.world && engine.world.taxi.integrity <= 0 ? "Taxi Disabled" : "Time Up";
-      ui.overlayMessage.textContent = (engine.endReason || "Try this level again.") + extra;
+      ui.overlayMessage.textContent = engine.endReason || "Try this level again.";
+      if (ui.overlayDetails && result) {
+        renderResultDetails(ui.overlayDetails, result);
+      }
       addActionButton(ui.overlayActions, "Retry Level", "btn btn-primary", () => engine.restartLevel());
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
     } else if (state === STATES.VICTORY) {
-      const f = engine.world ? engine.world.fares : null;
-      const extra = f ? ` · Final Score: ${engine.score} · Best Streak: x${Math.max(1, f.bestStreak)}` : "";
+      const result = engine.lastResult;
       ui.overlayEyebrow.textContent = "5 / 5 Levels Cleared";
       ui.overlayTitle.textContent = "Rush Complete!";
-      ui.overlayMessage.textContent = (engine.endReason || "All five levels completed.") + extra;
+      ui.overlayMessage.textContent = engine.endReason || "All five levels completed.";
+      if (ui.overlayDetails && result) {
+        renderResultDetails(ui.overlayDetails, result);
+      }
       addActionButton(ui.overlayActions, "Play Again", "btn btn-primary", () => engine.startGame(0));
       addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
+    }
+  }
+
+  function renderObjectivesList(container, objectives) {
+    const list = document.createElement("ul");
+    list.className = "objective-list";
+    for (const obj of objectives) {
+      const li = document.createElement("li");
+      li.className = obj.done ? "done" : "pending";
+      li.innerHTML =
+        `<span class="obj-mark">${obj.done ? "✓" : "○"}</span>` +
+        `<span class="obj-label">${obj.label}${obj.required ? "" : " (Bonus)"}</span>` +
+        `<span class="obj-val">${obj.progressText}</span>`;
+      list.appendChild(li);
+    }
+    container.appendChild(list);
+  }
+
+  function renderResultDetails(container, result) {
+    if (result.won) {
+      const starRow = document.createElement("div");
+      starRow.className = "star-row";
+      starRow.textContent = renderStars(result.stars);
+      container.appendChild(starRow);
+
+      if (result.newlyUnlockedLevel) {
+        const unlock = document.createElement("div");
+        unlock.className = "unlock-badge";
+        const nextName = TaxiRush.LEVELS[result.newlyUnlockedLevel - 1]?.name || "";
+        unlock.textContent = `LEVEL ${result.newlyUnlockedLevel} UNLOCKED: ${nextName}`;
+        container.appendChild(unlock);
+      }
+    }
+
+    if (result.objectives) {
+      renderObjectivesList(container, result.objectives);
+    }
+
+    if (result.won && result.rewards) {
+      const box = document.createElement("div");
+      box.className = "reward-table";
+      for (const row of result.rewards) {
+        const div = document.createElement("div");
+        div.className = "reward-row";
+        div.innerHTML = `<span>${row.label}</span><span>+${row.amount}</span>`;
+        box.appendChild(div);
+      }
+      const total = document.createElement("div");
+      total.className = "reward-row reward-total";
+      total.innerHTML =
+        `<span>Final Score${result.isNewBest ? " (NEW BEST)" : ""}</span>` +
+        `<span>${result.finalScore}</span>`;
+      box.appendChild(total);
+      container.appendChild(box);
     }
   }
 

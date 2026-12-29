@@ -29,6 +29,8 @@
       this.endReason = "";
       this.showDebug = false;
       this.world = options.world || null;
+      this.progression = options.progression || (TaxiRush.ProgressionManager ? new TaxiRush.ProgressionManager(this.levels.length) : null);
+      this.lastResult = null;
 
       // Placeholder player state (swapped/extended in Phase 2)
       this.player = this._createInitialPlayer(this.level);
@@ -90,6 +92,10 @@
       const opts = options || {};
       const clamped = this._clampLevelIndex(index);
 
+      if (opts.enforceUnlock && this.progression && !this.progression.isLevelUnlocked(clamped)) {
+        return false;
+      }
+
       this.currentLevelIndex = clamped;
       this.selectedLevelIndex = clamped;
       this.level = TaxiRush.getLevelByIndex(clamped);
@@ -97,6 +103,7 @@
       this.timeRemaining = this.level.timeLimit;
       this.scrollOffset = 0;
       this.endReason = "";
+      this.lastResult = null;
       this.player = this._createInitialPlayer(this.level);
       this.accumulator = 0;
 
@@ -118,13 +125,18 @@
 
       this._emitHudUpdate(true);
       this._render();
+      return true;
     }
 
     startGame(levelIndex) {
       const targetIndex =
         typeof levelIndex === "number" ? levelIndex : this.selectedLevelIndex;
+      const safeIndex =
+        this.progression && !this.progression.isLevelUnlocked(targetIndex)
+          ? Math.max(0, this.progression.getUnlockedLevel() - 1)
+          : targetIndex;
       this.score = 0;
-      this.loadLevel(targetIndex, { keepState: false });
+      this.loadLevel(safeIndex, { keepState: false });
     }
 
     restartLevel() {
@@ -144,11 +156,21 @@
         return;
       }
 
+      if (this.progression) {
+        const result = this.progression.evaluateAndRecordWin(this.level, this, this.world);
+        this.score = result.finalScore;
+        this.lastResult = result;
+      }
+
       if (this.currentLevelIndex + 1 >= this.levels.length) {
         this.endReason = "All five city levels cleared!";
         this._setState(this.config.STATES.VICTORY);
       } else {
-        this.endReason = `${this.level.name} cleared. Ready for level ${this.currentLevelIndex + 2}.`;
+        const unlockedMsg =
+          this.lastResult && this.lastResult.newlyUnlockedLevel
+            ? `Level ${this.lastResult.newlyUnlockedLevel} unlocked!`
+            : `Ready for Level ${this.currentLevelIndex + 2}.`;
+        this.endReason = `${this.level.name} cleared. ${unlockedMsg}`;
         this._setState(this.config.STATES.LEVEL_COMPLETE);
       }
       this._emitHudUpdate(true);
@@ -159,6 +181,9 @@
         return;
       }
       this.endReason = reason || "Time expired before reaching the target.";
+      if (this.progression) {
+        this.lastResult = this.progression.evaluateLoss(this.level, this, this.world, this.endReason);
+      }
       this._setState(this.config.STATES.GAME_OVER);
       this._emitHudUpdate(true);
     }
@@ -199,6 +224,8 @@
         scrollOffset: this.scrollOffset,
         player: this.player,
         world: this.world,
+        progression: this.progression,
+        lastResult: this.lastResult,
         input: this.input,
         systems: this.systems,
         fps: this.fps,

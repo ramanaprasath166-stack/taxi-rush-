@@ -136,6 +136,7 @@
       // Compact canvas HUD badges
       this._drawObjectiveBadge(ctx, level, world, snapshot.state);
       this._drawLevelBanner(ctx, level, layout);
+      this._drawLevelObjectivesPanel(ctx, snapshot);
       this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
       this._drawTrainingGuideBanner(ctx, snapshot, layout, time);
 
@@ -829,6 +830,56 @@
         const cx = Math.floor(layout.left + layout.laneWidth * (i + 0.5));
         ctx.fillRect(cx - 10, this.logicalHeight - 6, 20, 3);
       }
+      ctx.restore();
+    }
+
+    _drawLevelObjectivesPanel(ctx, snapshot) {
+      if (!snapshot.progression || snapshot.state === TaxiRush.CONFIG.STATES.TITLE) return;
+      const objectives = snapshot.progression.getObjectives(snapshot.level, snapshot, snapshot.world);
+      if (!objectives || objectives.length === 0) return;
+
+      const w = 192;
+      const rowH = 16;
+      const h = 20 + objectives.length * rowH + 6;
+      const x = this.logicalWidth - w - 12;
+      const y = 62;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.84)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.42)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      ctx.fillStyle = "#facc15";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText("OBJECTIVES", x + 9, y + 6);
+
+      for (let i = 0; i < objectives.length; i++) {
+        const obj = objectives[i];
+        const ry = y + 20 + i * rowH;
+
+        ctx.fillStyle = obj.done ? "#4ade80" : "#94a3b8";
+        ctx.font = "700 10px Consolas, monospace";
+        ctx.fillText(obj.done ? "✓" : "○", x + 9, ry);
+
+        ctx.fillStyle = obj.done ? "#bbf7d0" : "#e2e8f0";
+        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+        const shortLabel = obj.id === "DELIVER_TARGET"
+          ? `Deliver ${snapshot.level.targetFares}`
+          : obj.id === "SCORE_TARGET"
+            ? "Score goal"
+            : "No missed fares";
+        ctx.fillText(shortLabel, x + 22, ry);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = obj.done ? "#4ade80" : "#cbd5e1";
+        ctx.font = "700 9px Consolas, monospace";
+        ctx.fillText(obj.progressText, x + w - 9, ry + 1);
+        ctx.textAlign = "left";
+      }
+
       ctx.restore();
     }
 
