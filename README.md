@@ -1,13 +1,15 @@
-# Taxi Rush - Phase 17
+# Taxi Rush - Phase 18
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 17 - Menu & Saved Progress
+## Phase 18 - Audio & Effects
 
-- Main menu offers Play, How to Play, and Settings screens.
-- Level selection shows unlocked/locked routes, best scores, and best star ratings.
-- Settings save mouse steering mode and Level 1 tutorial visibility in browser storage.
-- Level unlocks, best scores, stars, streaks, and completion counts continue to persist in local storage.
+- Original procedural arcade music adapts its tonal center for each district.
+- Separate music and sound-effect volume sliders are available in Settings.
+- Audio preferences save in browser storage.
+- Synthesized cues play for fares, pickups, crashes, near misses, gates, horns, boosts, warnings, and victory.
+- Audio initializes after the player's first interaction to respect browser autoplay rules.
+- Existing animated menu transitions, road particles, rain, and gameplay bursts provide visual effects.
 
 ## Run
 

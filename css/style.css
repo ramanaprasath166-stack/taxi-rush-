@@ -379,6 +379,34 @@ body {
   font: inherit;
 }
 
+.settings-row input[type="range"] {
+  width: min(42%, 170px);
+  accent-color: var(--taxi-yellow);
+}
+
+.setting-value {
+  min-width: 38px;
+  color: var(--taxi-yellow);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.overlay-card {
+  animation: menu-arrive 0.2s ease-out;
+}
+
+@keyframes menu-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .star-row {
   text-align: center;
   font-size: 1.7rem;

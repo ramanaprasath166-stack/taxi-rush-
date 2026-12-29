@@ -5,7 +5,7 @@
   const SETTINGS_KEY = "taxiRush.settings.v1";
 
   function loadSettings() {
-    const defaults = { mouseMode: "follow", showTips: true };
+    const defaults = { mouseMode: "follow", showTips: true, musicVolume: 35, effectsVolume: 65 };
     try {
       const stored = global.localStorage && global.localStorage.getItem(SETTINGS_KEY);
       if (!stored) return defaults;
@@ -13,11 +13,18 @@
       return {
         mouseMode: parsed.mouseMode === "drag" ? "drag" : "follow",
         showTips: parsed.showTips !== false,
+        musicVolume: clampPercent(parsed.musicVolume, defaults.musicVolume),
+        effectsVolume: clampPercent(parsed.effectsVolume, defaults.effectsVolume),
       };
     } catch (error) {
       console.warn("Unable to load saved game settings.", error);
       return defaults;
     }
+  }
+
+  function clampPercent(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : fallback;
   }
 
   function saveSettings(settings) {
@@ -64,9 +71,13 @@
 
     const renderer = new TaxiRush.Renderer(canvas);
     const input = new TaxiRush.InputManager(global, canvas);
-    const world = new TaxiRush.WorldSystem();
-    const progression = new TaxiRush.ProgressionManager(TaxiRush.CONFIG.TOTAL_LEVELS);
     const settings = loadSettings();
+    const audio = new TaxiRush.AudioManager({
+      musicVolume: settings.musicVolume / 100,
+      effectsVolume: settings.effectsVolume / 100,
+    });
+    const world = new TaxiRush.WorldSystem({ audio });
+    const progression = new TaxiRush.ProgressionManager(TaxiRush.CONFIG.TOTAL_LEVELS);
     input.setMouseMode(settings.mouseMode);
 
     const engine = new TaxiRush.GameEngine({
@@ -75,8 +86,13 @@
       world,
       progression,
       callbacks: {
-        onStateChange: (state, instance) => syncOverlay(instance, ui),
+        onStateChange: (state, instance) => {
+          syncOverlay(instance, ui);
+          if (state === TaxiRush.CONFIG.STATES.PLAYING) audio.startMusic(instance.level.id);
+          if (state === TaxiRush.CONFIG.STATES.VICTORY) audio.playEffect("victory");
+        },
         onLevelLoad: () => {
+          if (audio.isUnlocked()) audio.startMusic(engine.level.id);
           if (world.training) world.training.dismissed = !settings.showTips;
           syncLevelSelectors(engine, ui);
         },
@@ -89,6 +105,7 @@
     if (world.training) world.training.dismissed = !settings.showTips;
     ui.menuScreen = "main";
     ui.settings = settings;
+    ui.audio = audio;
 
     buildLevelControls(engine, ui);
     wireToolbar(engine, ui);
@@ -377,7 +394,7 @@
     const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
     const screen = ui.menuScreen || "main";
 
-    ui.overlayEyebrow.textContent = "Phase 17 · Taxi Rush";
+    ui.overlayEyebrow.textContent = "Phase 18 · Taxi Rush";
     ui.levelPicker.style.display = screen === "levels" ? "grid" : "none";
     ui.overlayDetails.innerHTML = "";
 
@@ -417,6 +434,7 @@
       detail.textContent = `Level ${level.id} · ${level.targetFares} passenger missions · Best score: ${record.bestScore} · Best rating: ${renderStars(record.bestStars)}`;
       ui.overlayDetails.appendChild(detail);
       addActionButton(ui.overlayActions, `Start ${level.shortName}`, "btn btn-primary", () => {
+        ui.audio.unlock();
         engine.startGame(engine.selectedLevelIndex);
       });
       addActionButton(ui.overlayActions, "Back", "btn btn-secondary", () => {
@@ -478,6 +496,9 @@
     modeRow.appendChild(modeSelect);
     form.appendChild(modeRow);
 
+    addVolumeSlider(form, "Music volume", "musicVolume", ui.audio, ui);
+    addVolumeSlider(form, "Sound effects", "effectsVolume", ui.audio, ui);
+
     const tipsRow = document.createElement("label");
     tipsRow.className = "settings-row";
     tipsRow.textContent = "Show Level 1 driving tips";
@@ -498,6 +519,33 @@
       ui.menuScreen = "main";
       syncOverlay(engine, ui);
     });
+  }
+
+  function addVolumeSlider(container, labelText, settingKey, audio, ui) {
+    const row = document.createElement("label");
+    row.className = "settings-row";
+    row.textContent = labelText;
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "1";
+    slider.value = String(ui.settings[settingKey]);
+    slider.setAttribute("aria-label", labelText);
+    const value = document.createElement("span");
+    value.className = "setting-value";
+    value.textContent = `${slider.value}%`;
+    slider.addEventListener("input", () => {
+      const percent = Number(slider.value);
+      ui.settings[settingKey] = percent;
+      value.textContent = `${percent}%`;
+      if (settingKey === "musicVolume") audio.setMusicVolume(percent / 100);
+      else audio.setEffectsVolume(percent / 100);
+      saveSettings(ui.settings);
+    });
+    row.appendChild(slider);
+    row.appendChild(value);
+    container.appendChild(row);
   }
 
   function renderObjectivesList(container, objectives) {

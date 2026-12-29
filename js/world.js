@@ -19,6 +19,7 @@
       this.fares = opts.fares || new TaxiRush.FareManager(TaxiRush.CONFIG.FARE_TYPES);
       this.trafficMgr = opts.trafficMgr || new TaxiRush.TrafficManager();
       this.training = opts.training || (TaxiRush.TrainingGuide ? new TaxiRush.TrainingGuide() : null);
+      this.audio = opts.audio || null;
 
       this.level = null;
       this.bounds = null;
@@ -203,6 +204,7 @@
               ? "OIL PATCH AHEAD"
               : "CONES AHEAD";
           this._spawnPopup(warning.x, 94, label, warning.type === "oil" ? "#c084fc" : "#fb923c");
+          this._playAudio("warning");
           this._syncHudNow(engine);
         },
         onHazardSpawn: (warning) => {
@@ -215,6 +217,7 @@
         onPickup: (info) => {
           this.stateStats.pickups += 1;
           engine.score += info.points;
+          this._playAudio("pickup");
           const tag = info.archetype.id === "STANDARD" ? "PICKUP!" : `${info.archetype.label}!`;
           this._spawnPopup(engine.player.x, engine.player.y - 36, `${tag} +${info.points}`, info.archetype.color);
           this._spawnBurst(engine.player.x, engine.player.y, info.archetype.color, 14);
@@ -225,6 +228,7 @@
           this.stateStats.deliveries += 1;
           engine.faresCompleted += 1;
           engine.score += info.points;
+          this._playAudio("dropoff");
           engine.timeRemaining = Math.min(this.level.timeLimit + 20, engine.timeRemaining + info.timeBonus);
           const streakTag = info.streak > 1 ? ` x${info.streak}` : "";
           this._spawnPopup(
@@ -295,6 +299,10 @@
       }
     }
 
+    _playAudio(effect) {
+      if (this.audio) this.audio.playEffect(effect);
+    }
+
     _handleTrafficHit(car, separation, engine) {
       const p = engine.player;
       const pushDir = p.x >= car.x ? 1 : -1;
@@ -311,6 +319,7 @@
         this._spawnPopup(p.x, p.y - 34, fairNotice, "#f87171");
       }
       this._spawnBurst((p.x + car.x) / 2, (p.y + car.y) / 2, isTraining ? "#facc15" : "#f87171", 12);
+      if (!isTraining) this._playAudio("crash");
       this._syncHudNow(engine);
 
       if (res.destroyed) {
@@ -324,6 +333,7 @@
       engine.score += pts;
       this._spawnPopup((engine.player.x + car.x) / 2, engine.player.y - 18, `NEAR MISS! +${pts}`, "#38bdf8");
       this._spawnBurst((engine.player.x + car.x) / 2, engine.player.y, "#38bdf8", 7);
+      this._playAudio("nearMiss");
       this._syncHudNow(engine);
     }
 
@@ -332,6 +342,7 @@
 
       if (item.type === "coin") {
         if (!this.trafficMgr.transitionItem(item, "COLLECTED")) return;
+        this._playAudio("coin");
         this.stateStats.itemsCollected += 1;
         const pts = Math.round(25 * this.level.scoreMultiplier);
         engine.score += pts;
@@ -340,6 +351,7 @@
         this._syncHudNow(engine);
       } else if (item.type === "fuel") {
         if (!this.trafficMgr.transitionItem(item, "COLLECTED")) return;
+        this._playAudio("fuel");
         this.stateStats.itemsCollected += 1;
         engine.timeRemaining += 5;
         if (this.level && (this.level.id === 4 || this.level.id === 5)) {
@@ -359,11 +371,13 @@
         this._syncHudNow(engine);
       } else if (item.type === "boost") {
         if (!this.trafficMgr.transitionItem(item, "TRIGGERED")) return;
+        this._playAudio("boost");
         this.taxi.applyBoost(2.0);
         this._spawnPopup(p.x, p.y - 30, "BOOST!", "#38bdf8");
         this._spawnBurst(item.x, item.y, "#38bdf8", 14);
       } else if (item.type === "oil") {
         if (!this.trafficMgr.transitionItem(item, "TRIGGERED")) return;
+        this._playAudio("warning");
         this.taxi.applyOilSlip();
         if (this.level && (this.level.id === 4 || this.level.id === 5)) {
           this.taxi.applyRainSlip(1.8);
@@ -379,6 +393,7 @@
         this._spawnBurst(item.x, item.y, "#f97316", 10);
       } else if (item.type === "barrier") {
         if (!this.trafficMgr.transitionItem(item, "HIT")) return;
+        this._playAudio("crash");
         const pushDir = p.x >= item.x ? 1 : -1;
         const res = this.taxi.applyCollisionDamage(1, pushDir, p, this.bounds, separation);
         if (res.damaged) this.stateStats.collisions += 1;
@@ -540,6 +555,7 @@
 
     triggerHorn(engine) {
       if (!engine || !this.bounds || !this.taxi.tryTriggerHorn()) return false;
+      this._playAudio("horn");
       if (this.training) this.training.notifyAction();
       const cfg = TaxiRush.CONFIG.PLAYER;
       const p = engine.player;
@@ -584,6 +600,7 @@
 
     triggerDash(engine) {
       if (!engine || !this.taxi.tryTriggerDash()) return false;
+      this._playAudio("boost");
       if (this.training) this.training.notifyAction();
       this._triggerShake(2.5, 0.14);
       this._spawnPopup(engine.player.x, engine.player.y - 34, "DASH!", "#38bdf8");
@@ -789,6 +806,7 @@
           gate.resolved = true;
           if (lane === gate.lane) {
             this.stateStats.expressGatesCleared += 1;
+            this._playAudio("gate");
             const pts = 100 * this.level.scoreMultiplier;
             engine.score += Math.round(pts);
             this.taxi.applyBoost(0.9);
@@ -796,6 +814,7 @@
             this._spawnBurst(player.x, player.y, "#22d3ee", 14);
           } else {
             this.stateStats.expressGateMisses += 1;
+            this._playAudio("gateMiss");
             engine.timeRemaining = Math.max(0, engine.timeRemaining - 1);
             this._spawnPopup(player.x, player.y - 40, "WRONG GATE! -1s", "#fb923c");
             this._triggerShake(3, 0.16);
@@ -833,6 +852,7 @@
       const cycle = this.level.intersectionCycle || 11;
       const phaseTime = this.elapsed % cycle;
       this.intersectionPhase = phaseTime < 5.5 ? "GREEN" : phaseTime < 6.7 ? "AMBER" : "RED";
+      if (this.intersectionPhase === "AMBER" && phaseTime - dt < 5.5) this._playAudio("warning");
 
       const playerBox = TaxiRush.Collision.getSpriteBox(engine.player, 2, 2);
       for (const cw of this.crosswalks) {
@@ -851,6 +871,7 @@
         } else if (this.intersectionPhase === "RED" && inIntersection && !cw.violated) {
           cw.violated = true;
           this.stateStats.redLightViolations += 1;
+          this._playAudio("crash");
           engine.score = Math.max(0, engine.score - 50);
           engine.timeRemaining = Math.max(0, engine.timeRemaining - 2);
           this._triggerShake(5, 0.22);
