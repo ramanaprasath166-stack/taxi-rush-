@@ -98,6 +98,9 @@
       if (world) {
         this._drawParticles(ctx, world.particles);
       }
+      if (world && level.id === 4) {
+        this._drawRain(ctx, world.rainDrops, time);
+      }
 
       // 9.5. Expanding horn wave rings
       if (world && world.hornWaves && world.hornWaves.length > 0) {
@@ -140,6 +143,7 @@
       this._drawLevelBanner(ctx, level, layout);
       this._drawMidtownMechanicBanner(ctx, level, world, snapshot.state);
       this._drawExpressMechanicBanner(ctx, level, world, snapshot.state);
+      this._drawNightRushBanner(ctx, level, world, snapshot.state);
       this._drawLevelObjectivesPanel(ctx, snapshot);
       this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
       this._drawTrainingGuideBanner(ctx, snapshot, layout, time);
@@ -263,7 +267,7 @@
     }
 
     _drawExpressGates(ctx, level, layout, world, time) {
-      if (level.id !== 3 || !world || !world.expressGates) return;
+      if ((level.id !== 3 && level.id !== 4) || !world || !world.expressGates) return;
       ctx.save();
       for (const gate of world.expressGates) {
         if (gate.resolved) continue;
@@ -803,6 +807,23 @@
       ctx.globalAlpha = 1;
     }
 
+    _drawRain(ctx, rainDrops, time) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(191, 219, 254, 0.42)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (const drop of rainDrops) {
+        ctx.moveTo(Math.floor(drop.x), Math.floor(drop.y));
+        ctx.lineTo(Math.floor(drop.x - drop.length * 0.42), Math.floor(drop.y + drop.length));
+      }
+      ctx.stroke();
+
+      const pulse = 0.08 + (Math.sin(time * 2) + 1) * 0.012;
+      ctx.fillStyle = `rgba(15, 23, 42, ${pulse})`;
+      ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+      ctx.restore();
+    }
+
     _drawPopups(ctx, popups) {
       ctx.save();
       ctx.font = "900 13px Consolas, 'Cascadia Code', monospace";
@@ -935,6 +956,33 @@
       ctx.restore();
     }
 
+    _drawNightRushBanner(ctx, level, world, state) {
+      if (
+        level.id !== 4 ||
+        state !== TaxiRush.CONFIG.STATES.PLAYING ||
+        !world ||
+        world.elapsed > 16
+      ) return;
+
+      const alpha = world.elapsed < 13 ? 1 : 1 - (world.elapsed - 13) / 3;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.fillStyle = "rgba(36, 30, 56, 0.94)";
+      ctx.fillRect(12, 12, 318, 52);
+      ctx.strokeStyle = "#a78bfa";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(13, 13, 316, 50);
+      ctx.fillStyle = "#c4b5fd";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText("NIGHT CHALLENGE · RAIN", 24, 21);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("WET ROAD: STEERING IS LIGHTER", 24, 36);
+      ctx.fillText("FOLLOW CYAN GATES · READ RED LIGHTS", 24, 50);
+      ctx.restore();
+    }
+
     _drawLevelBanner(ctx, level, layout) {
       const badgeW = 192;
       const badgeH = 44;
@@ -1010,6 +1058,8 @@
                 ? "Clean intersections"
                 : obj.id === "EXPRESS_GATES"
                   ? "Express gates"
+                  : obj.id === "NIGHT_NOGO"
+                    ? "Night clean route"
                   : obj.label;
         ctx.fillText(shortLabel, x + 22, ry);
 
@@ -1346,6 +1396,7 @@
         w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  warnings ${w.pendingHazards ? w.pendingHazards.length : 0}  fx ${w.particles.length}` : "WORLD   none",
         st ? `STATS   hit ${st.collisions}  miss ${st.nearMisses}  kick ${st.kicks}  blk ${st.blockedActions}` : "",
         st ? `ROUTE   gates ${st.expressGatesCleared}  gateMiss ${st.expressGateMisses}  red ${st.redLightViolations}` : "",
+        st ? `WEATHER rainDrops ${w ? w.rainDrops.length : 0}  hydroplanes ${st.rainHydroplanes}` : "",
         w && w.fares ? `FARES   ${w.fares.activeBay ? w.fares.activeBay.status : "NONE"}  onTime ${w.fares.onTimeDeliveries}  late ${w.fares.missedFares}` : "",
         w && w.training && w.training.active ? `GUIDE   ${w.training.getProgressText()} (${w.training.getCurrentStep().id})` : "",
       ].filter(Boolean);

@@ -30,6 +30,7 @@
       this.slipPhase = 0;
       this.speedKmh = 60;
       this.exhaustTimer = 0;
+      this.rainTimer = 0;
     }
 
     isBoosted() {
@@ -40,6 +41,7 @@
       if (this.isBoosted()) return 1.42;
       if (this.slowTimer > 0) return 0.62;
       if (this.oilTimer > 0) return 0.88;
+      if (this.rainTimer > 0) return 0.92;
       return 1.0;
     }
 
@@ -47,6 +49,7 @@
       if (this.isBoosted()) return this.config.SPEED * 1.32;
       if (this.slowTimer > 0) return this.config.SPEED * 0.72;
       if (this.oilTimer > 0) return this.config.SPEED * 0.92;
+      if (this.rainTimer > 0) return this.config.SPEED * 0.86;
       return this.config.SPEED;
     }
 
@@ -58,6 +61,7 @@
       if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
       if (this.oilTimer > 0) this.oilTimer = Math.max(0, this.oilTimer - dt);
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      if (this.rainTimer > 0) this.rainTimer = Math.max(0, this.rainTimer - dt);
 
       this.status = this._computeStatus();
       player.speed = this.getHandlingSpeed();
@@ -103,6 +107,10 @@
       this.oilTimer = Math.max(this.oilTimer, duration || this.config.OIL_SLIP_DURATION);
     }
 
+    applyRainSlip(duration) {
+      this.rainTimer = Math.max(this.rainTimer, duration || 1.25);
+    }
+
     _computeStatus() {
       if (this.integrity <= 0) return "DISABLED";
       if (this.invulnTimer > 0.45) return "DAMAGED";
@@ -110,6 +118,7 @@
       if (this.boostTimer > 0) return "BOOSTED";
       if (this.oilTimer > 0) return "SLIPPING";
       if (this.slowTimer > 0) return "SLOWED";
+      if (this.rainTimer > 0) return "RAIN";
       return "NORMAL";
     }
 
@@ -121,6 +130,7 @@
         SLOWED: "SLOW",
         SLIPPING: "OIL!",
         DAMAGED: "HIT!",
+        RAIN: "WET",
         DISABLED: "DOWN",
       };
       return map[this.status] || "OK";

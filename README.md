@@ -1,15 +1,15 @@
-# Taxi Rush - Phase 11
+# Taxi Rush - Phase 12
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 11 - Advanced Physics
+## Phase 12 - Night City Rush
 
-- Fixed-step 60 Hz simulation for consistent movement across frame rates.
-- Player motion captures previous positions for swept collision checks.
-- Traffic and road hazards use continuous AABB checks to prevent tunneling.
-- Passenger bays use swept overlap detection for reliable fast-route docking.
-- Existing MTV separation and invulnerability systems remain intact.
-- Highway Express lane gates, Midtown hazards, and all core fare mechanics remain reusable.
+- Level 4 is now a rain-soaked Night City Rush route.
+- Complete 7 passenger deliveries within a 68-second timer.
+- Wet-road handling reduces steering speed and introduces lighter rain grip.
+- Rain streaks and a night visibility vignette make the route harder to read.
+- Night Rush combines traffic, red lights, express gates, and oil/barrier hazards.
+- Clearing the gates without red-light violations earns the Level 4 bonus objective.
 
 ## Run
 

@@ -32,6 +32,8 @@
       this.popups = [];
       this.hornWaves = [];
       this.expressGates = [];
+      this.rainDrops = [];
+      this.rainDrops = [];
 
       // Screen shake
       this.shakeTimer = 0;
@@ -61,6 +63,7 @@
         amberSlowdowns: 0,
         expressGatesCleared: 0,
         expressGateMisses: 0,
+        rainHydroplanes: 0,
       };
     }
 
@@ -149,6 +152,7 @@
 
       this._seedEnvironment();
       this._seedExpressGates();
+      this._seedRain();
     }
 
     update(dt, engine) {
@@ -179,6 +183,7 @@
       this._updateCrosswalks(dt, worldSpeed);
       this._updateIntersection(dt, engine);
       this._updateExpressGates(dt, worldSpeed, engine);
+      this._updateNightRain(dt, engine);
 
       // Traffic, near-misses, collectibles & road hazards
       this.trafficMgr.update(dt, worldSpeed, engine.player, {
@@ -348,6 +353,10 @@
       } else if (item.type === "oil") {
         if (!this.trafficMgr.transitionItem(item, "TRIGGERED")) return;
         this.taxi.applyOilSlip();
+        if (this.level && this.level.id === 4) {
+          this.taxi.applyRainSlip(1.8);
+          this.stateStats.rainHydroplanes += 1;
+        }
         this._spawnPopup(item.x, item.y - 20, "OIL SLICK!", "#c084fc");
         this._spawnBurst(item.x, item.y, "#a855f7", 10);
       } else if (item.type === "cone") {
@@ -683,18 +692,53 @@
       if (topY > 170) this.crosswalks.push({ y: -50, violated: false, ambered: false });
     }
 
+    _seedRain() {
+      this.rainDrops = [];
+      if (!this.level || this.level.id !== 4) return;
+      for (let i = 0; i < 38; i++) {
+        this.rainDrops.push({
+          x: Math.random() * this.bounds.canvasWidth,
+          y: Math.random() * this.bounds.canvasHeight,
+          length: 8 + Math.random() * 12,
+          speed: 280 + Math.random() * 180,
+        });
+      }
+    }
+
+    _updateNightRain(dt, engine) {
+      if (!this.level || this.level.id !== 4) return;
+      this.taxi.applyRainSlip(1.5);
+      for (const drop of this.rainDrops) {
+        drop.x -= 70 * dt;
+        drop.y += drop.speed * dt;
+        if (drop.y > this.bounds.canvasHeight + 20) {
+          drop.y = -20;
+          drop.x = Math.random() * this.bounds.canvasWidth;
+        }
+        if (drop.x < -20) drop.x = this.bounds.canvasWidth + 20;
+      }
+      if (Math.random() < dt * 0.18) {
+        this.stateStats.rainHydroplanes += 1;
+        this.taxi.applyRainSlip(2);
+      }
+    }
+
     _seedExpressGates() {
-      if (!this.level || this.level.id !== 3) return;
+      if (!this.level || (this.level.id !== 3 && this.level.id !== 4)) return;
       const lanes = this.level.lanes;
-      this.expressGates = [
-        { y: 150, lane: 1, resolved: false },
-        { y: -120, lane: 3, resolved: false },
-        { y: -390, lane: 2, resolved: false },
-      ];
+      const count = this.level.id === 4 ? 4 : 3;
+      this.expressGates = [];
+      for (let i = 0; i < count; i++) {
+        this.expressGates.push({
+          y: 150 - i * 270,
+          lane: (i * 2 + 1) % lanes,
+          resolved: false,
+        });
+      }
     }
 
     _updateExpressGates(dt, speed, engine) {
-      if (!this.level || this.level.id !== 3) return;
+      if (!this.level || (this.level.id !== 3 && this.level.id !== 4)) return;
 
       for (const gate of this.expressGates) {
         gate.y += speed * dt;
