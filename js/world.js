@@ -56,6 +56,7 @@
         kicks: 0,
         itemsCollected: 0,
         blockedActions: 0,
+        redLightViolations: 0,
       };
     }
 
@@ -115,6 +116,8 @@
       this.bounds = this.getLayout(level);
       this.sidewalkWidth = this.bounds.sidewalkWidth;
       this.elapsed = 0;
+      this.intersectionPhase = "GREEN";
+      this.intersectionPhaseTimer = 0;
 
       this.props = [];
       this.crosswalks = [];
@@ -166,6 +169,7 @@
 
       this._updateProps(dt, worldSpeed);
       this._updateCrosswalks(dt, worldSpeed);
+      this._updateIntersection(dt, engine);
 
       // Traffic, near-misses, collectibles & road hazards
       this.trafficMgr.update(dt, worldSpeed, engine.player, {
@@ -587,7 +591,7 @@
     _seedEnvironment() {
       const h = this.bounds.canvasHeight;
       for (let y = 80; y < h + 160; y += 220) {
-        this.crosswalks.push({ y });
+        this.crosswalks.push({ y, violated: false });
       }
       for (let y = -60; y < h + 80; y += 92) {
         this._pushPropRow(y);
@@ -655,7 +659,48 @@
       for (const cw of this.crosswalks) cw.y += speed * dt;
       this.crosswalks = this.crosswalks.filter((cw) => cw.y < h + 60);
       const topY = this.crosswalks.reduce((min, cw) => Math.min(min, cw.y), h);
-      if (topY > 170) this.crosswalks.push({ y: -50 });
+      if (topY > 170) this.crosswalks.push({ y: -50, violated: false });
+    }
+
+    getIntersectionPhase() {
+      return this.intersectionPhase || "GREEN";
+    }
+
+    isIntersectionRed() {
+      return this.level && this.level.intersectionEnabled && this.getIntersectionPhase() === "RED";
+    }
+
+    _updateIntersection(dt, engine) {
+      if (!this.level || !this.level.intersectionEnabled) {
+        this.intersectionPhase = "GREEN";
+        return;
+      }
+
+      const cycle = this.level.intersectionCycle || 11;
+      const phaseTime = this.elapsed % cycle;
+      this.intersectionPhase = phaseTime < 5.5 ? "GREEN" : phaseTime < 6.7 ? "AMBER" : "RED";
+      if (this.intersectionPhase !== "RED") return;
+
+      const playerBox = TaxiRush.Collision.getSpriteBox(engine.player, 2, 2);
+      for (const cw of this.crosswalks) {
+        if (cw.violated) continue;
+        const stopTop = cw.y - 8;
+        const stopBottom = cw.y + 32;
+        const inIntersection =
+          playerBox.right > this.bounds.left &&
+          playerBox.left < this.bounds.right &&
+          playerBox.bottom > stopTop &&
+          playerBox.top < stopBottom;
+        if (inIntersection) {
+          cw.violated = true;
+          this.stateStats.redLightViolations += 1;
+          engine.score = Math.max(0, engine.score - 50);
+          engine.timeRemaining = Math.max(0, engine.timeRemaining - 2);
+          this._triggerShake(5, 0.22);
+          this._spawnPopup(engine.player.x, engine.player.y - 38, "RED LIGHT! -50  -2s", "#f87171");
+          this._syncHudNow(engine);
+        }
+      }
     }
 
     _updateHornWaves(dt) {

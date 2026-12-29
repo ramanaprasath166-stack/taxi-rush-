@@ -136,6 +136,7 @@
       // Compact canvas HUD badges
       this._drawObjectiveBadge(ctx, level, world, snapshot.state);
       this._drawLevelBanner(ctx, level, layout);
+      this._drawMidtownMechanicBanner(ctx, level, world, snapshot.state);
       this._drawLevelObjectivesPanel(ctx, snapshot);
       this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
       this._drawTrainingGuideBanner(ctx, snapshot, layout, time);
@@ -302,6 +303,25 @@
           const y = Math.floor(cw.y);
           for (let x = layout.left + 16; x < layout.right - 22; x += 26) {
             ctx.fillRect(x, y, 16, 28);
+          }
+          if (level.id === 2) {
+            ctx.fillStyle = "#facc15";
+            ctx.fillRect(layout.left + 4, y - 10, layout.width - 8, 3);
+            ctx.fillRect(layout.left + 4, y + 35, layout.width - 8, 3);
+
+            const phase = world.getIntersectionPhase();
+            const drawSignal = (sx) => {
+              ctx.fillStyle = "#0f172a";
+              ctx.fillRect(sx - 7, y - 42, 14, 34);
+              ctx.fillStyle = phase === "RED" ? "#ef4444" : "rgba(239, 68, 68, 0.22)";
+              ctx.fillRect(sx - 4, y - 38, 8, 8);
+              ctx.fillStyle = phase === "AMBER" ? "#facc15" : "rgba(250, 204, 21, 0.22)";
+              ctx.fillRect(sx - 4, y - 27, 8, 8);
+              ctx.fillStyle = phase === "GREEN" ? "#4ade80" : "rgba(74, 222, 128, 0.22)";
+              ctx.fillRect(sx - 4, y - 16, 8, 8);
+            };
+            drawSignal(layout.left - 10);
+            drawSignal(layout.right + 10);
           }
         }
       }
@@ -798,6 +818,33 @@
             ? "TURBO BOOST!"
             : isPickup ? "DRIVE TO YELLOW BAY" : "DRIVE TO GREEN BAY";
       ctx.fillText(subText, x + 10, y + 38);
+      ctx.restore();
+    }
+
+    _drawMidtownMechanicBanner(ctx, level, world, state) {
+      if (
+        level.id !== 2 ||
+        state !== TaxiRush.CONFIG.STATES.PLAYING ||
+        !world ||
+        world.elapsed > 14
+      ) return;
+
+      const alpha = world.elapsed < 12 ? 1 : 1 - (world.elapsed - 12) / 2;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.fillStyle = "rgba(11, 15, 23, 0.92)";
+      ctx.fillRect(12, 12, 286, 52);
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(13, 13, 284, 50);
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText("NEW MECHANIC · TRAFFIC LIGHTS", 24, 21);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("STOP ON RED. AMBER: SLOW.", 24, 36);
+      ctx.fillText("GREEN: FOLLOW THE ROUTE.", 24, 50);
       ctx.restore();
     }
 

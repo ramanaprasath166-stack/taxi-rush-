@@ -89,7 +89,7 @@
       const scoreBonus = level.id === 1 ? 200 : Math.round(200 * mult);
       const cleanBonus = level.id === 1 ? 150 : Math.round(150 * mult);
 
-      return [
+      const objectives = [
         {
           id: "DELIVER_TARGET",
           label: level.isTraining
@@ -117,6 +117,20 @@
           bonusReward: cleanBonus,
         },
       ];
+
+      if (level.id === 2) {
+        const violations = world && world.stateStats ? world.stateStats.redLightViolations : 0;
+        objectives.push({
+          id: "NO_RED_LIGHTS",
+          label: "Obey Midtown intersections",
+          progressText: violations === 0 ? "Clean" : `${violations} violation`,
+          done: violations === 0,
+          required: false,
+          bonusReward: Math.round(200 * mult),
+        });
+      }
+
+      return objectives;
     }
 
     areRequiredObjectivesMet(level, engine, world) {

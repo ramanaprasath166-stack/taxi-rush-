@@ -215,11 +215,13 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 7 · Objectives, Rewards & Unlocks";
+      ui.overlayEyebrow.textContent = "Phase 8 · Midtown Traffic & Intersections";
       ui.overlayTitle.textContent = "Taxi Rush";
       const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
       ui.overlayMessage.textContent =
-        `Level ${level.id}: ${level.name} — ${level.subtitle} (${unlocked}/5 Unlocked)`;
+        level.id === 2
+          ? `Level 2: Midtown — Stop at red lights, follow the glowing pickup/drop route, avoid dense traffic, and complete 4 fares before time expires.`
+          : `Level ${level.id}: ${level.name} — ${level.subtitle} (${unlocked}/5 Unlocked)`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
         engine.startGame(engine.selectedLevelIndex);
       });
