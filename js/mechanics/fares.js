@@ -84,6 +84,7 @@
         type,
         side,
         y: typeof startY === "number" ? startY : -120,
+        prevY: typeof startY === "number" ? startY : -120,
         height: 86,
         triggered: false,
         status: "WAITING", // WAITING | ENGAGED | EXPIRED | COMPLETED
@@ -115,6 +116,7 @@
       }
 
       const bay = this.activeBay;
+      bay.prevY = typeof bay.prevY === "number" ? bay.y : bay.y;
       bay.y += worldSpeed * 0.85 * dt;
 
       // Countdown active pickup / delivery deadline
@@ -141,11 +143,29 @@
       const bayBox = this.getBayBox(bay, bounds);
       const playerBox = TaxiRush.Collision.getSpriteBox(player, 2, 2);
       const overlapping = TaxiRush.Collision.aabbOverlap(playerBox, bayBox);
+      const playerPrevBox = TaxiRush.Collision.getSpriteBox({
+        x: typeof player.prevX === "number" ? player.prevX : player.x,
+        y: typeof player.prevY === "number" ? player.prevY : player.y,
+        width: player.width,
+        height: player.height,
+      }, 2, 2);
+      const bayPrev = {
+        ...bay,
+        y: typeof bay.prevY === "number" ? bay.prevY : bay.y,
+      };
+      const bayPrevBox = this.getBayBox(bayPrev, bounds);
+      const sweptOverlap = TaxiRush.Collision.sweptAABBOverlap(
+        playerPrevBox,
+        playerBox,
+        bayPrevBox,
+        bayBox
+      );
+      const usableOverlap = overlapping || sweptOverlap;
       const validType =
         (bay.type === "PICKUP" && !this.hasPassenger) ||
         (bay.type === "DROPOFF" && this.hasPassenger);
 
-      if (overlapping && validType && (bay.status === "WAITING" || bay.status === "ENGAGED")) {
+      if (usableOverlap && validType && (bay.status === "WAITING" || bay.status === "ENGAGED")) {
         TaxiRush.Collision.transitionState(bay, "ENGAGED", BAY_TRANSITIONS);
         const coverage = TaxiRush.Collision.overlapRatio(playerBox, bayBox);
 

@@ -1,15 +1,15 @@
-# Taxi Rush - Phase 10
+# Taxi Rush - Phase 11
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 10 - Highway Express
+## Phase 11 - Advanced Physics
 
-- Level 3 is now a four-lane Highway Express route.
-- Complete 6 passenger deliveries within a 72-second route timer.
-- Enter numbered cyan express gates to earn points and a short boost.
-- Missed gates cost 1 second but do not end the route immediately.
-- Level 3 adds three gate checkpoints as a bonus star objective.
-- Existing pickup, drop-off, traffic, hazard, scoring, and level-unlock systems remain shared across all levels.
+- Fixed-step 60 Hz simulation for consistent movement across frame rates.
+- Player motion captures previous positions for swept collision checks.
+- Traffic and road hazards use continuous AABB checks to prevent tunneling.
+- Passenger bays use swept overlap detection for reliable fast-route docking.
+- Existing MTV separation and invulnerability systems remain intact.
+- Highway Express lane gates, Midtown hazards, and all core fare mechanics remain reusable.
 
 ## Run
 

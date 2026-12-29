@@ -422,6 +422,8 @@
     _updatePlaceholderPlayer(dt) {
       const p = this.player;
       const cfg = this.config.PLAYER;
+      p.prevX = p.x;
+      p.prevY = p.y;
       const move = this.input ? this.input.getMoveVector() : { x: 0, y: 0 };
       let targetVx = 0;
       let targetVy = 0;
@@ -487,6 +489,8 @@
       return {
         x: bounds.left + bounds.width / 2,
         y: this.config.CANVAS_HEIGHT - p.START_Y_OFFSET,
+        prevX: bounds.left + bounds.width / 2,
+        prevY: this.config.CANVAS_HEIGHT - p.START_Y_OFFSET,
         vx: 0,
         vy: 0,
         width: p.WIDTH,

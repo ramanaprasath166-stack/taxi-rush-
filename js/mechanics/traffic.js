@@ -389,6 +389,8 @@
 
       for (const car of this.traffic) {
         if (!car.status) car.status = "CRUISING";
+        car.prevX = typeof car.prevX === "number" ? car.x : car.x;
+        car.prevY = typeof car.prevY === "number" ? car.y : car.y;
         car.y += (worldSpeed - car.relSpeed * 0.45) * dt;
 
         // Smooth lane yield after validated horn/click
@@ -410,8 +412,21 @@
 
         const carBox = col.getSpriteBox(car, 3, 3);
         const separation = col.computeSeparation(playerBox, carBox);
+        const playerPrevBox = col.getSpriteBox({
+          x: typeof player.prevX === "number" ? player.prevX : player.x,
+          y: typeof player.prevY === "number" ? player.prevY : player.y,
+          width: player.width,
+          height: player.height,
+        }, 2, 2);
+        const carPrevBox = col.getSpriteBox({
+          x: car.prevX,
+          y: car.prevY,
+          width: car.width,
+          height: car.height,
+        }, 3, 3);
+        const sweptHit = col.sweptAABBOverlap(playerPrevBox, playerBox, carPrevBox, carBox);
 
-        if (separation) {
+        if (separation || sweptHit) {
           if (car.status !== "COLLIDED") {
             col.transitionState(car, "COLLIDED", CAR_TRANSITIONS);
             car.nearMissAwarded = true;
@@ -442,6 +457,12 @@
     _updateItems(dt, worldSpeed, player, cb) {
       const col = TaxiRush.Collision;
       const playerBox = col.getSpriteBox(player, 2, 2);
+      const playerPrevBox = col.getSpriteBox({
+        x: typeof player.prevX === "number" ? player.prevX : player.x,
+        y: typeof player.prevY === "number" ? player.prevY : player.y,
+        width: player.width,
+        height: player.height,
+      }, 2, 2);
 
       for (const item of this.items) {
         if (!item.status) {
@@ -456,6 +477,8 @@
           continue;
         }
 
+        item.prevX = typeof item.prevX === "number" ? item.x : item.x;
+        item.prevY = typeof item.prevY === "number" ? item.y : item.y;
         item.y += worldSpeed * dt;
 
         // Single-trigger validation: only ACTIVE items can interact
@@ -463,7 +486,14 @@
 
         const itemBox = col.getSpriteBox(item, 1, 1);
         const separation = col.computeSeparation(playerBox, itemBox);
-        if (separation) {
+        const itemPrevBox = col.getSpriteBox({
+          x: item.prevX,
+          y: item.prevY,
+          width: item.width,
+          height: item.height,
+        }, 1, 1);
+        const sweptHit = col.sweptAABBOverlap(playerPrevBox, playerBox, itemPrevBox, itemBox);
+        if (separation || sweptHit) {
           if (typeof cb.onItemHit === "function") {
             cb.onItemHit(item, separation);
           }

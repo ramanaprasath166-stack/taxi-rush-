@@ -87,6 +87,42 @@
     },
 
     /**
+     * Swept 2D AABB check for fast-moving objects at fixed-step speeds.
+     * prev/current boxes describe one physics tick; relative motion is sampled
+     * with slab entry/exit times instead of relying only on the end position.
+     */
+    sweptAABBOverlap(moverPrev, moverCurr, solidPrev, solidCurr) {
+      if (!moverPrev || !moverCurr || !solidPrev || !solidCurr) return false;
+
+      if (this.aabbOverlap(moverCurr, solidCurr)) return true;
+
+      const relX = (moverCurr.cx - moverPrev.cx) - (solidCurr.cx - solidPrev.cx);
+      const relY = (moverCurr.cy - moverPrev.cy) - (solidCurr.cy - solidPrev.cy);
+      const startCx = moverPrev.cx - solidPrev.cx;
+      const startCy = moverPrev.cy - solidPrev.cy;
+      const halfW = moverPrev.w / 2 + solidPrev.w / 2;
+      const halfH = moverPrev.h / 2 + solidPrev.h / 2;
+
+      let tNear = 0;
+      let tFar = 1;
+
+      const testAxis = (start, delta, extent) => {
+        if (Math.abs(delta) < 0.0001) {
+          return Math.abs(start) <= extent;
+        }
+        const inv = 1 / delta;
+        let t1 = (-extent - start) * inv;
+        let t2 = (extent - start) * inv;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tNear = Math.max(tNear, t1);
+        tFar = Math.min(tFar, t2);
+        return tNear <= tFar;
+      };
+
+      return testAxis(startCx, relX, halfW) && testAxis(startCy, relY, halfH) && tNear <= 1 && tFar >= 0;
+    },
+
+    /**
      * Prevents traffic vehicles from overlapping/stacking during lane yields.
      */
     resolveTrafficSpacing(traffic, minVerticalGap) {
