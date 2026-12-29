@@ -1,17 +1,15 @@
-# Taxi Rush - Phase 9
+# Taxi Rush - Phase 10
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 9 - Midtown Advanced Hazards
+## Phase 10 - Highway Express
 
-- Level 2 uses animated green, amber, and red intersections.
-- Amber intersections briefly slow the taxi.
-- Red intersections apply one clear score/time violation per crossing.
-- Level 2 road barriers, oil slicks, and cones show a 1.15-second lane warning.
-- Players can avoid warned hazards by changing lanes.
-- Construction collisions use invulnerability grace and no extra time penalty.
-- Level 2 includes guaranteed recovery fuel and busy traffic density.
-- Pickup and delivery deadlines, fare misses, integrity, and timeout provide clear win/loss conditions.
+- Level 3 is now a four-lane Highway Express route.
+- Complete 6 passenger deliveries within a 72-second route timer.
+- Enter numbered cyan express gates to earn points and a short boost.
+- Missed gates cost 1 second but do not end the route immediately.
+- Level 3 adds three gate checkpoints as a bonus star objective.
+- Existing pickup, drop-off, traffic, hazard, scoring, and level-unlock systems remain shared across all levels.
 
 ## Run
 

@@ -215,12 +215,14 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 9 · Midtown Advanced Hazards";
+      ui.overlayEyebrow.textContent = "Phase 10 · Highway Express";
       ui.overlayTitle.textContent = "Taxi Rush";
       const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
       ui.overlayMessage.textContent =
         level.id === 2
           ? `Level 2: Midtown — Read amber/red signals, use hazard warnings to switch lanes, collect recovery fuel, and complete 4 fares before time expires.`
+          : level.id === 3
+            ? `Level 3: Highway Express — Merge across four lanes, enter numbered cyan gates, and complete 6 long-route fares before 72 seconds expire.`
           : `Level ${level.id}: ${level.name} — ${level.subtitle} (${unlocked}/5 Unlocked)`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
         engine.startGame(engine.selectedLevelIndex);

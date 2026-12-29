@@ -31,6 +31,7 @@
       this.particles = [];
       this.popups = [];
       this.hornWaves = [];
+      this.expressGates = [];
 
       // Screen shake
       this.shakeTimer = 0;
@@ -58,6 +59,8 @@
         blockedActions: 0,
         redLightViolations: 0,
         amberSlowdowns: 0,
+        expressGatesCleared: 0,
+        expressGateMisses: 0,
       };
     }
 
@@ -127,6 +130,7 @@
       this.particles = [];
       this.popups = [];
       this.hornWaves = [];
+      this.expressGates = [];
 
       this.shakeTimer = 0;
       this.shakeIntensity = 0;
@@ -144,6 +148,7 @@
       if (this.training) this.training.reset(level, startX, startY);
 
       this._seedEnvironment();
+      this._seedExpressGates();
     }
 
     update(dt, engine) {
@@ -173,6 +178,7 @@
       this._updateProps(dt, worldSpeed);
       this._updateCrosswalks(dt, worldSpeed);
       this._updateIntersection(dt, engine);
+      this._updateExpressGates(dt, worldSpeed, engine);
 
       // Traffic, near-misses, collectibles & road hazards
       this.trafficMgr.update(dt, worldSpeed, engine.player, {
@@ -675,6 +681,60 @@
       this.crosswalks = this.crosswalks.filter((cw) => cw.y < h + 60);
       const topY = this.crosswalks.reduce((min, cw) => Math.min(min, cw.y), h);
       if (topY > 170) this.crosswalks.push({ y: -50, violated: false, ambered: false });
+    }
+
+    _seedExpressGates() {
+      if (!this.level || this.level.id !== 3) return;
+      const lanes = this.level.lanes;
+      this.expressGates = [
+        { y: 150, lane: 1, resolved: false },
+        { y: -120, lane: 3, resolved: false },
+        { y: -390, lane: 2, resolved: false },
+      ];
+    }
+
+    _updateExpressGates(dt, speed, engine) {
+      if (!this.level || this.level.id !== 3) return;
+
+      for (const gate of this.expressGates) {
+        gate.y += speed * dt;
+        if (gate.resolved) continue;
+
+        const gateTop = gate.y - 30;
+        const gateBottom = gate.y + 30;
+        const player = engine.player;
+        const inGate = player.y + player.height / 2 >= gateTop && player.y - player.height / 2 <= gateBottom;
+
+        if (inGate) {
+          const lane = this.trafficMgr.getClosestLane(player.x);
+          gate.resolved = true;
+          if (lane === gate.lane) {
+            this.stateStats.expressGatesCleared += 1;
+            const pts = 100 * this.level.scoreMultiplier;
+            engine.score += Math.round(pts);
+            this.taxi.applyBoost(0.9);
+            this._spawnPopup(player.x, player.y - 40, `EXPRESS GATE +${Math.round(pts)}`, "#22d3ee");
+            this._spawnBurst(player.x, player.y, "#22d3ee", 14);
+          } else {
+            this.stateStats.expressGateMisses += 1;
+            engine.timeRemaining = Math.max(0, engine.timeRemaining - 1);
+            this._spawnPopup(player.x, player.y - 40, "WRONG GATE! -1s", "#fb923c");
+            this._triggerShake(3, 0.16);
+          }
+          this._syncHudNow(engine);
+        }
+      }
+
+      const passed = this.expressGates.find((gate) => gate.y > this.bounds.canvasHeight + 80);
+      if (passed) {
+        const laneIndex = Math.floor(Math.random() * this.level.lanes);
+        this.expressGates.push({
+          y: -390,
+          lane: laneIndex,
+          resolved: false,
+        });
+        this.expressGates = this.expressGates.filter((gate) => gate !== passed);
+      }
     }
 
     getIntersectionPhase() {

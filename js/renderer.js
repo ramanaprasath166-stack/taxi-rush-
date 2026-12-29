@@ -55,6 +55,7 @@
 
       // 3. Playable asphalt road, crosswalks, curbs, and lane dividers
       this._drawRoad(ctx, level, layout, snapshot.scrollOffset, world, time, h);
+      this._drawExpressGates(ctx, level, layout, world, time);
 
       // 3.5. Painted training route start banner on asphalt (Level 1)
       if (world && world.training && world.training.roadDecalVisible) {
@@ -138,6 +139,7 @@
       this._drawObjectiveBadge(ctx, level, world, snapshot.state);
       this._drawLevelBanner(ctx, level, layout);
       this._drawMidtownMechanicBanner(ctx, level, world, snapshot.state);
+      this._drawExpressMechanicBanner(ctx, level, world, snapshot.state);
       this._drawLevelObjectivesPanel(ctx, snapshot);
       this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
       this._drawTrainingGuideBanner(ctx, snapshot, layout, time);
@@ -258,6 +260,32 @@
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(layout.leftSidewalkX - 2, 0, 2, h);
       ctx.fillRect(layout.rightSidewalkX + layout.sidewalkWidth, 0, 2, h);
+    }
+
+    _drawExpressGates(ctx, level, layout, world, time) {
+      if (level.id !== 3 || !world || !world.expressGates) return;
+      ctx.save();
+      for (const gate of world.expressGates) {
+        if (gate.resolved) continue;
+        const laneX = layout.left + (gate.lane + 0.5) * layout.laneWidth;
+        const y = Math.floor(gate.y);
+        const pulse = 0.7 + (Math.sin(time * 8) + 1) * 0.15;
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = "rgba(34, 211, 238, 0.26)";
+        ctx.fillRect(laneX - layout.laneWidth * 0.42, y - 30, layout.laneWidth * 0.84, 60);
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(laneX - layout.laneWidth * 0.42, y - 30, layout.laneWidth * 0.84, 60);
+        ctx.fillStyle = "#083344";
+        ctx.fillRect(laneX - 38, y - 44, 76, 18);
+        ctx.fillStyle = "#67e8f9";
+        ctx.font = "900 10px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`GATE ${gate.lane + 1}`, laneX, y - 35);
+      }
+      ctx.textAlign = "left";
+      ctx.restore();
     }
 
     _drawRoad(ctx, level, layout, scrollOffset, world, time, h) {
@@ -880,6 +908,33 @@
       ctx.restore();
     }
 
+    _drawExpressMechanicBanner(ctx, level, world, state) {
+      if (
+        level.id !== 3 ||
+        state !== TaxiRush.CONFIG.STATES.PLAYING ||
+        !world ||
+        world.elapsed > 16
+      ) return;
+
+      const alpha = world.elapsed < 13 ? 1 : 1 - (world.elapsed - 13) / 3;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.fillStyle = "rgba(8, 51, 68, 0.94)";
+      ctx.fillRect(12, 12, 300, 52);
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(13, 13, 298, 50);
+      ctx.fillStyle = "#67e8f9";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText("NEW MECHANIC · EXPRESS GATES", 24, 21);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("ENTER THE NUMBERED CYAN LANE", 24, 36);
+      ctx.fillText("CLEAR 3 GATES · WRONG LANE COSTS 1s", 24, 50);
+      ctx.restore();
+    }
+
     _drawLevelBanner(ctx, level, layout) {
       const badgeW = 192;
       const badgeH = 44;
@@ -949,7 +1004,13 @@
           ? `Deliver ${snapshot.level.targetFares}`
           : obj.id === "SCORE_TARGET"
             ? "Score goal"
-            : "No missed fares";
+            : obj.id === "NO_MISS"
+              ? "No missed fares"
+              : obj.id === "NO_RED_LIGHTS"
+                ? "Clean intersections"
+                : obj.id === "EXPRESS_GATES"
+                  ? "Express gates"
+                  : obj.label;
         ctx.fillText(shortLabel, x + 22, ry);
 
         ctx.textAlign = "right";
@@ -1284,6 +1345,7 @@
         `TAXI    ${w && w.taxi ? w.taxi.status : "-"}  hp ${w && w.taxi ? w.taxi.integrity : "-"}`,
         w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  warnings ${w.pendingHazards ? w.pendingHazards.length : 0}  fx ${w.particles.length}` : "WORLD   none",
         st ? `STATS   hit ${st.collisions}  miss ${st.nearMisses}  kick ${st.kicks}  blk ${st.blockedActions}` : "",
+        st ? `ROUTE   gates ${st.expressGatesCleared}  gateMiss ${st.expressGateMisses}  red ${st.redLightViolations}` : "",
         w && w.fares ? `FARES   ${w.fares.activeBay ? w.fares.activeBay.status : "NONE"}  onTime ${w.fares.onTimeDeliveries}  late ${w.fares.missedFares}` : "",
         w && w.training && w.training.active ? `GUIDE   ${w.training.getProgressText()} (${w.training.getCurrentStep().id})` : "",
       ].filter(Boolean);

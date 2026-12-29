@@ -130,6 +130,19 @@
         });
       }
 
+      if (level.id === 3) {
+        const gates = world && world.stateStats ? world.stateStats.expressGatesCleared : 0;
+        const target = level.expressGates || 3;
+        objectives.push({
+          id: "EXPRESS_GATES",
+          label: "Clear Highway Express gates",
+          progressText: `${Math.min(gates, target)}/${target}`,
+          done: gates >= target,
+          required: false,
+          bonusReward: Math.round(300 * mult),
+        });
+      }
+
       return objectives;
     }
 
