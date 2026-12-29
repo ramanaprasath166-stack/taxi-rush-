@@ -1,14 +1,22 @@
-# Taxi Rush - Phase 19
+# Taxi Rush - Phase 20
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 19 - Win, Lose & Completion
+## Outcome Flow
 
-- Clear level-complete, route-failed, and final-completion screens explain results and next steps.
-- Win screens offer instant next-level navigation, replay, and level selection.
-- Loss screens show failure cause, run score, saved best score, instant retry, and level selection.
-- Progression saves unlocked routes and best scores on both wins and failed runs.
-- The final victory screen summarizes completed routes, best stars, and the career high score.
+- Clear screens offer next-level navigation, replay, and level selection.
+- Loss screens show the reason, run score, saved best, and retry options.
+- Final completion summarizes completed routes, best stars, and career high score.
+- Unlocked levels and best scores persist in browser storage.
+
+## Phase 20 - Testing, Balance & Responsive Play
+
+- Express gates are spaced by travel speed to give players time to read and choose lanes.
+- Gate timers account for off-screen travel so gates do not expire before they appear.
+- Static outcome screens render once instead of redrawing the canvas every frame.
+- Canvas backing dimensions are only reset when the device pixel ratio changes.
+- Touch-drag steering is documented alongside keyboard and mouse controls.
+- The Grand Taxi Challenge starts with a larger reserve to reduce resource-only failures.
 
 ## Run
 

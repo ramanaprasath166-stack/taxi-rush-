@@ -113,7 +113,9 @@
     syncOverlay(engine, ui);
     syncHud(engine.getSnapshot(), ui);
 
-    global.addEventListener("resize", () => renderer.resize());
+    global.addEventListener("resize", () => {
+      if (renderer.resize()) engine._render();
+    });
 
     // Expose handle for quick inspection and Phase 2 testing
     global.taxiRushGame = engine;
@@ -422,7 +424,7 @@
     const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
     const screen = ui.menuScreen || "main";
 
-    ui.overlayEyebrow.textContent = "Phase 19 · Taxi Rush";
+    ui.overlayEyebrow.textContent = "Phase 20 · Taxi Rush";
     ui.levelPicker.style.display = screen === "levels" ? "grid" : "none";
     ui.overlayDetails.innerHTML = "";
 
@@ -478,7 +480,7 @@
       const instructions = document.createElement("ul");
       instructions.className = "menu-instructions";
       [
-        "Steer with WASD / arrow keys, or use mouse steering.",
+        "Steer with WASD / arrow keys, mouse movement, or touch-drag on the canvas.",
         "Q / E changes lane. Space or right-click honks; Shift dashes.",
         "Click passenger bays and safe items to set a steering target.",
         "Watch signals, hazard warnings, gate lanes, taxi integrity, and reserve.",

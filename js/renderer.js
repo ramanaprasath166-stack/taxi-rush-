@@ -22,11 +22,22 @@
 
     resize() {
       const dpr = Math.min(global.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(this.logicalWidth * dpr);
+      const pixelHeight = Math.round(this.logicalHeight * dpr);
+      if (
+        this.dpr === dpr &&
+        this.canvas.width === pixelWidth &&
+        this.canvas.height === pixelHeight
+      ) {
+        return false;
+      }
+
       this.dpr = dpr;
-      this.canvas.width = Math.round(this.logicalWidth * dpr);
-      this.canvas.height = Math.round(this.logicalHeight * dpr);
+      this.canvas.width = pixelWidth;
+      this.canvas.height = pixelHeight;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.ctx.imageSmoothingEnabled = false;
+      return true;
     }
 
     render(snapshot) {

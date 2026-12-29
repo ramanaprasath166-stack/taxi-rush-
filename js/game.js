@@ -381,7 +381,12 @@
         steps += 1;
       }
 
-      this._render();
+      if (
+        this.state === this.config.STATES.TITLE ||
+        this.state === this.config.STATES.PLAYING
+      ) {
+        this._render();
+      }
 
       this._hudTimer += dt;
       if (this._hudTimer >= 0.08) {
@@ -517,6 +522,12 @@
       }
       this.state = nextState;
       this._emitStateChange();
+      if (
+        nextState !== this.config.STATES.TITLE &&
+        nextState !== this.config.STATES.PLAYING
+      ) {
+        this._render();
+      }
     }
 
     _emitStateChange() {

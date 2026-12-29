@@ -763,17 +763,30 @@
       }
     }
 
+    _getExpressGateSpacing() {
+      return this.level ? this.level.scrollSpeed * 2 : 600;
+    }
+
+    _getExpressGateTimer(y) {
+      if (!this.level || !this.level.gateWindow) return null;
+      const speed = Math.max(1, this.level.scrollSpeed);
+      const timeToExit = Math.max(0, (this.bounds.canvasHeight + 30 - y) / speed);
+      return this.level.gateWindow + timeToExit;
+    }
+
     _seedExpressGates() {
       if (!this.level || (this.level.id !== 3 && this.level.id !== 4 && this.level.id !== 5)) return;
       const lanes = this.level.lanes;
       const count = this.level.id === 5 ? 5 : this.level.id === 4 ? 4 : 3;
+      const spacing = this._getExpressGateSpacing();
       this.expressGates = [];
       for (let i = 0; i < count; i++) {
+        const y = 150 - i * spacing;
         this.expressGates.push({
-          y: 150 - i * 270,
+          y,
           lane: (i * 2 + 1) % lanes,
           resolved: false,
-          timer: this.level.id === 4 || this.level.id === 5 ? (this.level.gateWindow || 8.5) : null,
+          timer: this._getExpressGateTimer(y),
         });
       }
     }
@@ -826,12 +839,16 @@
       const passed = this.expressGates.find((gate) => gate.y > this.bounds.canvasHeight + 80);
       if (passed) {
         const laneIndex = Math.floor(Math.random() * this.level.lanes);
+        const remaining = this.expressGates.filter((gate) => gate !== passed);
+        const tailY = remaining.reduce((minY, gate) => Math.min(minY, gate.y), Infinity);
+        const nextY = (Number.isFinite(tailY) ? tailY : 150) - this._getExpressGateSpacing();
+        this.expressGates = remaining;
         this.expressGates.push({
-          y: -390,
+          y: nextY,
           lane: laneIndex,
           resolved: false,
+          timer: this._getExpressGateTimer(nextY),
         });
-        this.expressGates = this.expressGates.filter((gate) => gate !== passed);
       }
     }
 

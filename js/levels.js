@@ -169,7 +169,7 @@
       gateWindow: 7.5,
       rainEnabled: true,
       nightVisibility: true,
-      resourceReserve: 24,
+      resourceReserve: 30,
       resourceDrain: 0.9,
       palette: {
         shoulder: "#1a1025",
