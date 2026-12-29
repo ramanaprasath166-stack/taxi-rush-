@@ -1,15 +1,16 @@
-# Taxi Rush - Phase 12
+# Taxi Rush - Phase 13
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 12 - Night City Rush
+## Phase 13 - Level 4 Combinations
 
-- Level 4 is now a rain-soaked Night City Rush route.
-- Complete 7 passenger deliveries within a 68-second timer.
-- Wet-road handling reduces steering speed and introduces lighter rain grip.
-- Rain streaks and a night visibility vignette make the route harder to read.
-- Night Rush combines traffic, red lights, express gates, and oil/barrier hazards.
-- Clearing the gates without red-light violations earns the Level 4 bonus objective.
+- Night City Rush now drains a visible reserve during play.
+- Fuel restores reserve and extends the route timer.
+- Four express gates have 8.5-second windows and expired gates cost 3 seconds.
+- Rain hazards can spawn paired road closures with one visible escape lane.
+- Intersections, oil, barriers, traffic, and timed gates combine into a harder route.
+- The Level 4 bonus requires 4 gates, no red-light violations, and at least 12 reserve.
+- Resource depletion or the level timer produces a clear retryable failure.
 
 ## Run
 

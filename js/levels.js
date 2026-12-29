@@ -126,6 +126,10 @@
       intersectionEnabled: true,
       intersectionCycle: 12,
       expressGates: 4,
+      gateWindow: 8.5,
+      resourceReserve: 30,
+      resourceDrain: 0.72,
+      comboHazards: true,
       palette: {
         shoulder: "#241e38",
         curbA: "#e2e8f0",

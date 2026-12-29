@@ -146,11 +146,12 @@
       if (level.id === 4) {
         const gates = world && world.stateStats ? world.stateStats.expressGatesCleared : 0;
         const violations = world && world.stateStats ? world.stateStats.redLightViolations : 0;
+        const reserve = world && world.taxi ? world.taxi.resourceReserve : level.resourceReserve;
         objectives.push({
           id: "NIGHT_NOGO",
           label: "Clear Night Rush route",
-          progressText: `${Math.min(gates, level.expressGates || 4)} gates · ${violations} red`,
-          done: gates >= (level.expressGates || 4) && violations === 0,
+          progressText: `${Math.min(gates, level.expressGates || 4)} gates · ${violations} red · ${Math.ceil(reserve)} reserve`,
+          done: gates >= (level.expressGates || 4) && violations === 0 && reserve >= 12,
           required: false,
           bonusReward: Math.round(350 * mult),
         });

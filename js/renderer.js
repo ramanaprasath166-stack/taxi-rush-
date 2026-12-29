@@ -144,6 +144,9 @@
       this._drawMidtownMechanicBanner(ctx, level, world, snapshot.state);
       this._drawExpressMechanicBanner(ctx, level, world, snapshot.state);
       this._drawNightRushBanner(ctx, level, world, snapshot.state);
+      if (level.id === 4 && world) {
+        this._drawNightResource(ctx, world);
+      }
       this._drawLevelObjectivesPanel(ctx, snapshot);
       this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
       this._drawTrainingGuideBanner(ctx, snapshot, layout, time);
@@ -287,6 +290,10 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(`GATE ${gate.lane + 1}`, laneX, y - 35);
+        if (typeof gate.timer === "number") {
+          ctx.fillStyle = gate.timer <= 3 ? "#f87171" : "#fef08a";
+          ctx.fillText(`${gate.timer.toFixed(1)}s`, laneX, y + 18);
+        }
       }
       ctx.textAlign = "left";
       ctx.restore();
@@ -980,6 +987,27 @@
       ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
       ctx.fillText("WET ROAD: STEERING IS LIGHTER", 24, 36);
       ctx.fillText("FOLLOW CYAN GATES · READ RED LIGHTS", 24, 50);
+      ctx.restore();
+    }
+
+    _drawNightResource(ctx, world) {
+      const reserve = Math.max(0, world.taxi.resourceReserve || 0);
+      const maxReserve = world.taxi.maxResourceReserve || world.level.resourceReserve || 30;
+      const ratio = Math.max(0, Math.min(1, reserve / maxReserve));
+      const x = 12;
+      const y = 72;
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.88)";
+      ctx.fillRect(x, y, 170, 30);
+      ctx.strokeStyle = ratio < 0.25 ? "#f87171" : "#a78bfa";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, 168, 28);
+      ctx.fillStyle = ratio < 0.25 ? "#f87171" : "#67e8f9";
+      ctx.fillRect(x + 8, y + 18, 154 * ratio, 5);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText(`NIGHT RESERVE ${Math.ceil(reserve)} / ${maxReserve}`, x + 8, y + 6);
       ctx.restore();
     }
 

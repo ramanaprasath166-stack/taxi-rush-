@@ -215,7 +215,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 12 · Night City Rush";
+      ui.overlayEyebrow.textContent = "Phase 13 · Night Rush Combinations";
       ui.overlayTitle.textContent = "Taxi Rush";
       const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
       ui.overlayMessage.textContent =
@@ -224,7 +224,7 @@
           : level.id === 3
             ? `Level 3: Highway Express — Merge across four lanes, enter numbered cyan gates, and complete 6 long-route fares before 72 seconds expire.`
           : level.id === 4
-            ? `Level 4: Night City Rush — Control wet-road handling, avoid rain slicks, enter cyan gates, obey lights, and complete 7 fares before time expires.`
+            ? `Level 4: Night City Rush — Manage the draining reserve, beat timed cyan gates, avoid stacked hazards, obey lights, and complete 7 fares.`
           : `Level ${level.id}: ${level.name} — ${level.subtitle} (${unlocked}/5 Unlocked)`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
         engine.startGame(engine.selectedLevelIndex);

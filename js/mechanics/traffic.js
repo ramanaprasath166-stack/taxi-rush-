@@ -236,6 +236,22 @@
 
       if (this.level.advancedHazards) {
         const warningLead = this.level.hazardWarningLead || 1.15;
+        if (this.level.comboHazards) {
+          const escapeLane = (lane + 2) % this.level.lanes;
+          const secondLane = lane === 3 ? 2 : lane + 1;
+          for (const comboLane of [lane, secondLane]) {
+            if (comboLane === escapeLane) continue;
+            this.pendingHazards.push({
+              lane: comboLane,
+              x: this.getLaneCenter(comboLane),
+              y: 68,
+              type: comboLane === secondLane && hazardType === "cone" ? "oil" : hazardType,
+              timer: 0.75,
+              warned: false,
+            });
+          }
+          return;
+        }
         this.pendingHazards.push({
           lane,
           x: cx,

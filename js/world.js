@@ -64,6 +64,7 @@
         expressGatesCleared: 0,
         expressGateMisses: 0,
         rainHydroplanes: 0,
+        resourceDepleted: 0,
       };
     }
 
@@ -146,6 +147,10 @@
       const startX = engine ? engine.player.x : this.bounds.left + this.bounds.width / 2;
       const startY = engine ? engine.player.y : this.bounds.canvasHeight - 96;
       this.taxi.reset(startX);
+      if (level.id === 4) {
+        this.taxi.resourceReserve = level.resourceReserve || 30;
+        this.taxi.maxResourceReserve = level.resourceReserve || 30;
+      }
       this.fares.reset(level);
       this.trafficMgr.reset(level, this.bounds);
       if (this.training) this.training.reset(level, startX, startY);
@@ -184,6 +189,7 @@
       this._updateIntersection(dt, engine);
       this._updateExpressGates(dt, worldSpeed, engine);
       this._updateNightRain(dt, engine);
+      this._updateNightResource(dt, engine);
 
       // Traffic, near-misses, collectibles & road hazards
       this.trafficMgr.update(dt, worldSpeed, engine.player, {
@@ -336,6 +342,12 @@
         if (!this.trafficMgr.transitionItem(item, "COLLECTED")) return;
         this.stateStats.itemsCollected += 1;
         engine.timeRemaining += 5;
+        if (this.level && this.level.id === 4) {
+          this.taxi.resourceReserve = Math.min(
+            this.taxi.maxResourceReserve || this.level.resourceReserve || 30,
+            (this.taxi.resourceReserve || 0) + 10
+          );
+        }
         const repaired = this.taxi.repair(1);
         this._spawnPopup(
           item.x,
@@ -723,6 +735,16 @@
       }
     }
 
+    _updateNightResource(dt, engine) {
+      if (!this.level || this.level.id !== 4) return;
+      const drain = this.level.resourceDrain || 0.72;
+      this.taxi.resourceReserve = Math.max(0, (this.taxi.resourceReserve || 0) - drain * dt);
+      if (this.taxi.resourceReserve <= 0 && this.stateStats.resourceDepleted === 0) {
+        this.stateStats.resourceDepleted = 1;
+        engine.triggerGameOver("Night reserve depleted! Collect fuel before the reserve reaches zero.");
+      }
+    }
+
     _seedExpressGates() {
       if (!this.level || (this.level.id !== 3 && this.level.id !== 4)) return;
       const lanes = this.level.lanes;
@@ -733,6 +755,7 @@
           y: 150 - i * 270,
           lane: (i * 2 + 1) % lanes,
           resolved: false,
+          timer: this.level.id === 4 ? (this.level.gateWindow || 8.5) : null,
         });
       }
     }
@@ -743,6 +766,17 @@
       for (const gate of this.expressGates) {
         gate.y += speed * dt;
         if (gate.resolved) continue;
+        if (typeof gate.timer === "number") {
+          gate.timer = Math.max(0, gate.timer - dt);
+          if (gate.timer <= 0 && gate.y < this.bounds.canvasHeight + 30) {
+            gate.resolved = true;
+            this.stateStats.expressGateMisses += 1;
+            engine.timeRemaining = Math.max(0, engine.timeRemaining - 3);
+            this._spawnPopup(this.trafficMgr.getLaneCenter(gate.lane), 120, "GATE EXPIRED! -3s", "#f87171");
+            this._syncHudNow(engine);
+            continue;
+          }
+        }
 
         const gateTop = gate.y - 30;
         const gateBottom = gate.y + 30;

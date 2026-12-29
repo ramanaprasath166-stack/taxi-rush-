@@ -31,6 +31,7 @@
       this.speedKmh = 60;
       this.exhaustTimer = 0;
       this.rainTimer = 0;
+      this.resourceReserve = 30;
     }
 
     isBoosted() {
