@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taxi Rush</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/taxi-icon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="game-header">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">TAXI</span>
+        <div>
+          <h1>Taxi Rush</h1>
+          <p class="subtitle">Phase 1 &middot; 800&times;500 Canvas &amp; 5-Level Game Loop</p>
+        </div>
+      </div>
+
+      <div class="hud-bar" aria-live="polite">
+        <div class="hud-item">
+          <span class="hud-label">Level</span>
+          <span class="hud-value" id="hudLevel">1 / 5</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Score</span>
+          <span class="hud-value" id="hudScore">0</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Fares</span>
+          <span class="hud-value" id="hudFares">0 / 3</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Time</span>
+          <span class="hud-value" id="hudTime">60.0s</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">State</span>
+          <span class="hud-value hud-state" id="hudState">Title</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrapper">
+      <div class="canvas-frame">
+        <canvas
+          id="gameCanvas"
+          width="800"
+          height="500"
+          aria-label="Taxi Rush game canvas, 800 by 500 pixels"
+        >
+          Your browser does not support the HTML5 canvas element.
+        </canvas>
+
+        <div class="overlay" id="overlay" role="dialog" aria-modal="false" aria-labelledby="overlayTitle">
+          <div class="overlay-card">
+            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 1 Ready</p>
+            <h2 id="overlayTitle">Taxi Rush</h2>
+            <p class="overlay-message" id="overlayMessage">
+              Select one of the five levels to initialize and test the reusable fixed-timestep game loop.
+            </p>
+
+            <div class="level-picker" id="levelPicker" aria-label="Select level"></div>
+
+            <div class="overlay-actions" id="overlayActions"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="level-strip" id="levelStrip" aria-label="Quick level switcher"></div>
+
+        <div class="control-buttons">
+          <button type="button" class="btn btn-secondary" id="btnPause">Pause</button>
+          <button type="button" class="btn btn-secondary" id="btnRestart">Restart</button>
+          <button type="button" class="btn btn-secondary" id="btnDebug" aria-pressed="true">Debug: On</button>
+          <button type="button" class="btn btn-secondary" id="btnTitle">Menu</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="game-footer">
+      <div class="controls-hint">
+        <span><kbd>Arrow Keys</kbd> / <kbd>WASD</kbd> Test steer</span>
+        <span><kbd>P</kbd> / <kbd>Esc</kbd> Pause</span>
+        <span><kbd>R</kbd> Restart</span>
+        <span><kbd>Enter</kbd> Start / Next</span>
+        <span><kbd>F3</kbd> Toggle debug HUD</span>
+      </div>
+      <div class="phase-note">Logical Canvas: 800 &times; 500 px &middot; Fixed Step: 60 Hz</div>
+    </footer>
+  </div>
+
+  <!-- Scripts loaded in dependency order so index.html works over both file:// and http:// -->
+  <script src="js/config.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
