@@ -23,6 +23,7 @@
 
       // Shared run stats
       this.score = 0;
+      this.levelStartScore = 0;
       this.faresCompleted = 0;
       this.timeRemaining = this.level.timeLimit;
       this.scrollOffset = 0;
@@ -99,6 +100,7 @@
       this.currentLevelIndex = clamped;
       this.selectedLevelIndex = clamped;
       this.level = TaxiRush.getLevelByIndex(clamped);
+      this.levelStartScore = this.score;
       this.faresCompleted = 0;
       this.timeRemaining = this.level.timeLimit;
       this.scrollOffset = 0;
@@ -140,6 +142,7 @@
     }
 
     restartLevel() {
+      this.score = this.levelStartScore;
       this.loadLevel(this.currentLevelIndex, { keepState: false });
     }
 

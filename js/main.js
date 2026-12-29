@@ -343,7 +343,7 @@
       }
       addActionButton(ui.overlayActions, "Resume", "btn btn-primary", () => engine.togglePause());
       addActionButton(ui.overlayActions, "Restart Level", "btn btn-secondary", () => engine.restartLevel());
-      addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
+      addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => returnToMenu(engine, ui, "main"));
     } else if (state === STATES.LEVEL_COMPLETE) {
       const result = engine.lastResult;
       ui.overlayEyebrow.textContent = result && result.newlyUnlockedLevel
@@ -356,37 +356,65 @@
       }
       addActionButton(
         ui.overlayActions,
-        level.isTraining ? "Start Level 2: Midtown" : level.id === 5 ? "Final Stage Complete" : `Start Level ${level.id + 1}`,
+        level.isTraining ? "Next Level: Midtown" : `Next Level: ${engine.levels[engine.currentLevelIndex + 1].shortName}`,
         "btn btn-primary",
         () => engine.nextLevel()
       );
       addActionButton(ui.overlayActions, "Replay Level", "btn btn-secondary", () => engine.restartLevel());
+      addActionButton(ui.overlayActions, "Level Selection", "btn btn-secondary", () => returnToMenu(engine, ui, "levels"));
     } else if (state === STATES.GAME_OVER) {
       const result = engine.lastResult;
       ui.overlayEyebrow.textContent = `Level ${level.id} · ${level.name}`;
-      ui.overlayTitle.textContent = engine.world && engine.world.taxi.integrity <= 0 ? "Taxi Disabled" : "Time Up";
+      ui.overlayTitle.textContent = getLossTitle(engine);
       ui.overlayMessage.textContent = engine.endReason || "Try this level again.";
       if (ui.overlayDetails && result) {
         renderResultDetails(ui.overlayDetails, result);
       }
-      addActionButton(ui.overlayActions, "Retry Level", "btn btn-primary", () => engine.restartLevel());
-      addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
+      addActionButton(ui.overlayActions, "Retry Now", "btn btn-primary", () => engine.restartLevel());
+      addActionButton(ui.overlayActions, "Level Selection", "btn btn-secondary", () => returnToMenu(engine, ui, "levels"));
+      addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => returnToMenu(engine, ui, "main"));
     } else if (state === STATES.VICTORY) {
       const result = engine.lastResult;
-      ui.overlayEyebrow.textContent = "5 / 5 Levels Cleared";
+      ui.overlayEyebrow.textContent = "FINAL COMPLETION · 5 / 5 LEVELS";
       const perfect = result && result.objectives
         ? result.objectives.find((objective) => objective.id === "GRAND_CHALLENGE")
         : null;
       ui.overlayTitle.textContent = perfect && perfect.done
         ? "Grand Champion!"
-        : "Rush Complete!";
+        : "Taxi Rush Complete!";
       ui.overlayMessage.textContent = engine.endReason || "All five levels and the Grand Taxi Challenge completed.";
+      if (engine.progression) {
+        const career = engine.progression.getCareerSummary();
+        const summary = document.createElement("p");
+        summary.className = "menu-summary";
+        summary.textContent = `Career complete · ${career.completedLevels}/5 routes recorded · ${career.stars}/15 best stars · ${career.bestRunScore} best run points`;
+        ui.overlayDetails.appendChild(summary);
+      }
       if (ui.overlayDetails && result) {
         renderResultDetails(ui.overlayDetails, result);
       }
       addActionButton(ui.overlayActions, "Play Again", "btn btn-primary", () => engine.startGame(0));
-      addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => engine.returnToTitle());
+      addActionButton(ui.overlayActions, "Level Selection", "btn btn-secondary", () => returnToMenu(engine, ui, "levels"));
+      addActionButton(ui.overlayActions, "Main Menu", "btn btn-secondary", () => returnToMenu(engine, ui, "main"));
     }
+  }
+
+  function getLossTitle(engine) {
+    if (engine.world && engine.world.taxi && engine.world.taxi.integrity <= 0) return "Taxi Disabled";
+    const reason = (engine.endReason || "").toLowerCase();
+    if (reason.indexOf("reserve") !== -1) return "Reserve Depleted";
+    if (reason.indexOf("fare") !== -1) return "Fare Missed";
+    if (
+      reason.indexOf("time") !== -1 ||
+      reason.indexOf("deadline") !== -1 ||
+      reason.indexOf("timer") !== -1
+    ) return "Time Up";
+    return "Route Failed";
+  }
+
+  function returnToMenu(engine, ui, screen) {
+    ui.menuScreen = screen || "main";
+    engine.returnToTitle();
   }
 
   function renderTitleScreen(engine, ui) {
@@ -394,7 +422,7 @@
     const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
     const screen = ui.menuScreen || "main";
 
-    ui.overlayEyebrow.textContent = "Phase 18 · Taxi Rush";
+    ui.overlayEyebrow.textContent = "Phase 19 · Taxi Rush";
     ui.levelPicker.style.display = screen === "levels" ? "grid" : "none";
     ui.overlayDetails.innerHTML = "";
 
@@ -564,6 +592,13 @@
   }
 
   function renderResultDetails(container, result) {
+    if (!result.won) {
+      const score = document.createElement("p");
+      score.className = "menu-summary";
+      score.textContent = `Run score: ${result.finalScore}${result.isNewBest ? " · NEW BEST!" : ""}   |   Saved best: ${result.bestScore}`;
+      container.appendChild(score);
+    }
+
     if (result.won) {
       const starRow = document.createElement("div");
       starRow.className = "star-row";

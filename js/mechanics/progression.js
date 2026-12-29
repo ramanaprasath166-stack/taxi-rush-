@@ -75,6 +75,17 @@
       };
     }
 
+    getCareerSummary() {
+      const summary = { completedLevels: 0, bestRunScore: 0, stars: 0 };
+      for (let levelId = 1; levelId <= this.totalLevels; levelId++) {
+        const record = this.getLevelRecord(levelId);
+        if (record.completed) summary.completedLevels += 1;
+        summary.bestRunScore = Math.max(summary.bestRunScore, record.bestScore || 0);
+        summary.stars += record.bestStars || 0;
+      }
+      return summary;
+    }
+
     /**
      * Returns live objective checks for the active level.
      * Level 1 has tailored training objectives; Levels 2–5 scale automatically.
@@ -258,6 +269,14 @@
 
     evaluateLoss(level, engine, world, reason) {
       const objectives = this.getObjectives(level, engine, world);
+      const key = String(level.id);
+      const prev = this.getLevelRecord(level.id);
+      const isNewBest = engine.score > prev.bestScore;
+      this.state.levelRecords[key] = {
+        ...prev,
+        bestScore: Math.max(prev.bestScore, engine.score),
+      };
+      this._saveState();
       return {
         won: false,
         levelId: level.id,
@@ -266,7 +285,8 @@
         objectives,
         stars: 0,
         finalScore: engine.score,
-        bestScore: this.getLevelRecord(level.id).bestScore,
+        bestScore: this.state.levelRecords[key].bestScore,
+        isNewBest,
         unlockedLevel: this.state.unlockedLevel,
         newlyUnlockedLevel: null,
         rewards: [],
