@@ -14,7 +14,7 @@
         <span class="brand-badge" aria-hidden="true">TAXI</span>
         <div>
           <h1>Taxi Rush</h1>
-          <p class="subtitle">Phase 15 &middot; Final Objective &amp; Victory</p>
+          <p class="subtitle">Phase 16 &middot; Live HUD &amp; Route Warnings</p>
         </div>
       </div>
 
@@ -39,6 +39,18 @@
           <span class="hud-label">State</span>
           <span class="hud-value hud-state" id="hudState">Title</span>
         </div>
+        <div class="hud-item hud-objective">
+          <span class="hud-label">Objective</span>
+          <span class="hud-value" id="hudObjective">Complete level</span>
+        </div>
+        <div class="hud-item hud-resource">
+          <span class="hud-label" id="hudResourceLabel">Integrity</span>
+          <span class="hud-value" id="hudResource">4 / 4</span>
+        </div>
+        <div class="hud-item hud-warning">
+          <span class="hud-label">Warning</span>
+          <span class="hud-value" id="hudWarning">Clear</span>
+        </div>
       </div>
     </header>
 
@@ -55,7 +67,7 @@
 
         <div class="overlay" id="overlay" role="dialog" aria-modal="false" aria-labelledby="overlayTitle">
           <div class="overlay-card">
-            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 15 Ready</p>
+            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 16 Ready</p>
             <h2 id="overlayTitle">Taxi Rush</h2>
             <p class="overlay-message" id="overlayMessage">
               Complete all five missions and master every final-stage objective to trigger the Grand Champion victory.

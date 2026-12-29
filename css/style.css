@@ -130,6 +130,24 @@ body {
   color: var(--taxi-yellow);
 }
 
+.hud-objective {
+  min-width: 116px;
+}
+
+.hud-resource,
+.hud-warning {
+  min-width: 96px;
+}
+
+.hud-warning .hud-value {
+  color: #38bdf8;
+}
+
+.hud-warning.hud-urgent .hud-value {
+  color: var(--danger);
+  animation: pulse-urgent 0.7s ease-in-out infinite alternate;
+}
+
 .hud-urgent {
   color: var(--danger);
   animation: pulse-urgent 0.7s ease-in-out infinite alternate;

@@ -15,6 +15,10 @@
       hudFares: document.getElementById("hudFares"),
       hudTime: document.getElementById("hudTime"),
       hudState: document.getElementById("hudState"),
+      hudObjective: document.getElementById("hudObjective"),
+      hudResourceLabel: document.getElementById("hudResourceLabel"),
+      hudResource: document.getElementById("hudResource"),
+      hudWarning: document.getElementById("hudWarning"),
       overlay: document.getElementById("overlay"),
       overlayEyebrow: document.getElementById("overlayEyebrow"),
       overlayTitle: document.getElementById("overlayTitle"),
@@ -183,6 +187,60 @@
     ui.hudTime.classList.toggle("hud-urgent", snapshot.state === STATES.PLAYING && snapshot.timeRemaining <= 10);
     ui.hudState.textContent = TaxiRush.CONFIG.STATE_LABELS[snapshot.state] || snapshot.state;
 
+    const world = snapshot.world;
+    const faresDone = snapshot.faresCompleted;
+    const target = snapshot.level.targetFares;
+    ui.hudObjective.textContent =
+      snapshot.state === STATES.PLAYING
+        ? `${Math.min(faresDone, target)} / ${target} fares`
+        : snapshot.state === STATES.LEVEL_COMPLETE
+          ? "Route cleared"
+          : snapshot.state === STATES.VICTORY
+            ? "Grand mission complete"
+            : "Standby";
+
+    if (snapshot.level.id === 4 || snapshot.level.id === 5) {
+      const reserve = world && world.taxi ? Math.ceil(world.taxi.resourceReserve || 0) : 0;
+      const maxReserve = world && world.taxi
+        ? world.taxi.maxResourceReserve || snapshot.level.resourceReserve || 30
+        : snapshot.level.resourceReserve || 30;
+      ui.hudResourceLabel.textContent = "Reserve";
+      ui.hudResource.textContent = `${reserve} / ${maxReserve}`;
+      ui.hudResource.parentElement.classList.toggle("hud-urgent", reserve <= 6);
+    } else {
+      const integrity = world && world.taxi ? world.taxi.integrity : 4;
+      const maxIntegrity = world && world.taxi ? world.taxi.maxIntegrity : 4;
+      ui.hudResourceLabel.textContent = "Integrity";
+      ui.hudResource.textContent = `${integrity} / ${maxIntegrity}`;
+      ui.hudResource.parentElement.classList.toggle("hud-urgent", integrity <= 1);
+    }
+
+    let warning = "Clear";
+    if (snapshot.state === STATES.PLAYING) {
+      if (snapshot.timeRemaining <= 10) warning = "Time low!";
+      const deadline = world && world.fares ? world.fares.getDeadlineRatio() : 1;
+      if (deadline <= 0.25) warning = "Fare deadline!";
+      if (world && world.taxi && world.taxi.status !== "NORMAL") {
+        warning = world.taxi.getStatusLabel();
+      }
+      if (snapshot.level.id === 4 || snapshot.level.id === 5) {
+        const reserve = world && world.taxi ? world.taxi.resourceReserve || 0 : 30;
+        if (reserve <= 6) warning = "Reserve critical!";
+      }
+      const phase = world && world.getIntersectionPhase ? world.getIntersectionPhase() : "GREEN";
+      if (snapshot.level.intersectionEnabled && phase === "RED") warning = "RED LIGHT";
+      if (snapshot.level.intersectionEnabled && phase === "AMBER") warning = "AMBER · SLOW";
+    } else if (snapshot.state === STATES.PAUSED) {
+      warning = "Paused";
+    } else if (snapshot.state === STATES.GAME_OVER) {
+      warning = "Retry required";
+    }
+    ui.hudWarning.textContent = warning;
+    ui.hudWarning.parentElement.classList.toggle(
+      "hud-urgent",
+      warning !== "Clear" && warning !== "Paused"
+    );
+
     ui.btnPause.textContent = snapshot.state === STATES.PAUSED ? "Resume" : "Pause";
     ui.btnPause.disabled =
       snapshot.state !== STATES.PLAYING && snapshot.state !== STATES.PAUSED;
@@ -215,7 +273,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 15 · Grand Champion";
+      ui.overlayEyebrow.textContent = "Phase 16 · Live HUD";
       ui.overlayTitle.textContent = "Taxi Rush";
       const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
       ui.overlayMessage.textContent =
