@@ -344,6 +344,12 @@
       this.player.y = Math.max(minY, Math.min(maxY, this.player.y + move.y * this.player.speed * dt));
     }
 
+    _render() {
+      if (this.renderer) {
+        this.renderer.render(this.getSnapshot());
+      }
+    }
+
     _createInitialPlayer(level) {
       const p = this.config.PLAYER;
       const bounds = TaxiRush.getRoadBounds(level, this.config.CANVAS_WIDTH);

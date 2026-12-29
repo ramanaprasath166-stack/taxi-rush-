@@ -30,16 +30,21 @@
 
     const renderer = new TaxiRush.Renderer(canvas);
     const input = new TaxiRush.InputManager(global);
+    const world = new TaxiRush.WorldSystem();
 
     const engine = new TaxiRush.GameEngine({
       renderer,
       input,
+      world,
       callbacks: {
         onStateChange: () => syncOverlay(engine, ui),
         onLevelLoad: () => syncLevelSelectors(engine, ui),
         onHudUpdate: (snapshot) => syncHud(snapshot, ui),
       },
     });
+
+    engine.registerSystem(world);
+    world.reset(engine.level, engine);
 
     buildLevelControls(engine, ui);
     wireToolbar(engine, ui);
@@ -141,7 +146,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 1 Ready · 800×500 Canvas";
+      ui.overlayEyebrow.textContent = "Phase 2 · 2D Pixel City World";
       ui.overlayTitle.textContent = "Taxi Rush";
       ui.overlayMessage.textContent = `Level ${level.id}: ${level.name} — ${level.subtitle}`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {

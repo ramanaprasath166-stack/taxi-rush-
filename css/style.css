@@ -71,20 +71,15 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--taxi-yellow) 0 10px,
-    #111827 10px 14px
-  );
-  background-blend-mode: normal;
-  color: #111827;
+  padding: 6px 11px;
+  border-radius: 6px;
+  background: var(--taxi-yellow);
+  color: #0f172a;
   font-weight: 900;
   font-size: 0.78rem;
   letter-spacing: 0.14em;
-  text-shadow: 0 0 6px rgba(250, 204, 21, 0.9);
-  border: 2px solid var(--taxi-yellow);
+  border: 2px solid #0f172a;
+  box-shadow: 0 0 0 2px var(--taxi-yellow);
 }
 
 .brand h1 {
@@ -163,6 +158,8 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 /* Overlay */
