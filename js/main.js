@@ -215,7 +215,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 14 · Grand Taxi Challenge";
+      ui.overlayEyebrow.textContent = "Phase 15 · Grand Champion";
       ui.overlayTitle.textContent = "Taxi Rush";
       const unlocked = engine.progression ? engine.progression.getUnlockedLevel() : 5;
       ui.overlayMessage.textContent =
@@ -274,8 +274,13 @@
     } else if (state === STATES.VICTORY) {
       const result = engine.lastResult;
       ui.overlayEyebrow.textContent = "5 / 5 Levels Cleared";
-      ui.overlayTitle.textContent = "Rush Complete!";
-      ui.overlayMessage.textContent = engine.endReason || "All five levels completed.";
+      const perfect = result && result.objectives
+        ? result.objectives.find((objective) => objective.id === "GRAND_CHALLENGE")
+        : null;
+      ui.overlayTitle.textContent = perfect && perfect.done
+        ? "Grand Champion!"
+        : "Rush Complete!";
+      ui.overlayMessage.textContent = engine.endReason || "All five levels and the Grand Taxi Challenge completed.";
       if (ui.overlayDetails && result) {
         renderResultDetails(ui.overlayDetails, result);
       }

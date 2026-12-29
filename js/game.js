@@ -163,7 +163,12 @@
       }
 
       if (this.currentLevelIndex + 1 >= this.levels.length) {
-        this.endReason = "All five city levels cleared!";
+        const bonus = this.lastResult && this.lastResult.objectives
+          ? this.lastResult.objectives.find((objective) => objective.id === "GRAND_CHALLENGE")
+          : null;
+        this.endReason = bonus && bonus.done
+          ? "Grand Challenge cleared perfectly — all five missions and every final-stage rule completed!"
+          : "Grand Taxi Challenge cleared — all five missions completed!";
         this._setState(this.config.STATES.VICTORY);
       } else {
         const unlockedMsg =

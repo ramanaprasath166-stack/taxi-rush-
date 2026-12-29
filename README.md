@@ -1,16 +1,15 @@
-# Taxi Rush - Phase 14
+# Taxi Rush - Phase 15
 
 HTML5 pixel arcade taxi game with five city levels.
 
-## Phase 14 - Grand Taxi Challenge
+## Phase 15 - Final Objectives & Victory
 
-- Level 5 is the final stage: Grand Taxi Challenge.
-- Complete 5 passenger missions before the 78-second route timer expires.
-- Rain, night visibility, stacked hazards, traffic, intersections, timed gates, and a draining reserve are combined.
-- Five timed cyan gates require quick lane choices.
-- Fuel restores both route time and the final-stage reserve.
-- Grand Challenge bonus requires 5 gates, zero red-light violations, and at least 10 reserve.
-- Clearing Level 5 opens the final victory state.
+- Level 5 requires 5 completed passenger missions.
+- The Grand Challenge bonus requires 5 gates, zero red-light violations, zero missed fares, and 10 reserve.
+- Grand Challenge success adds bonus score and star scoring through the existing reward table.
+- The Grand Champion victory message appears when the perfect final objective is complete.
+- Level 5 otherwise triggers the standard Rush Complete victory after all required missions.
+- Existing time, integrity, and resource failures remain retryable.
 
 ## Run
 
