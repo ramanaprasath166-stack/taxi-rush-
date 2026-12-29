@@ -81,9 +81,19 @@
         this._drawTraffic(ctx, world.traffic, level);
       }
 
+      // 8.5. Dotted route line & target lock ring for clicked object / waypoint
+      if (world && snapshot.state === TaxiRush.CONFIG.STATES.PLAYING) {
+        this._drawSteeringOverlay(ctx, snapshot.player, world, snapshot.input, layout, time);
+      }
+
       // 9. Exhaust / boost / pickup pixel particles (under taxi edge glow)
       if (world) {
         this._drawParticles(ctx, world.particles);
+      }
+
+      // 9.5. Expanding horn wave rings
+      if (world && world.hornWaves && world.hornWaves.length > 0) {
+        this._drawHornWaves(ctx, world.hornWaves);
       }
 
       // 10. Player Taxi
@@ -92,6 +102,11 @@
       // 11. Floating direction arrow pointing toward active objective bay
       if (world && world.activeBay && snapshot.state === TaxiRush.CONFIG.STATES.PLAYING) {
         this._drawObjectiveGuide(ctx, snapshot.player, world, layout, time);
+      }
+
+      // 11.5. Interactive object hover reticle & crosshair
+      if (world && snapshot.state === TaxiRush.CONFIG.STATES.PLAYING) {
+        this._drawHoverReticle(ctx, world, snapshot.input, time);
       }
 
       // 12. Floating pixel score/status popups
@@ -115,6 +130,7 @@
       // Compact canvas HUD badges
       this._drawObjectiveBadge(ctx, level, world, snapshot.state);
       this._drawLevelBanner(ctx, level, layout);
+      this._drawControlHud(ctx, world, snapshot.input, snapshot.state);
 
       if (snapshot.showDebug) {
         this._drawDebugPanel(ctx, snapshot, layout);
@@ -513,6 +529,15 @@
         ctx.fillRect(cx - hw + 3, cy - hh + 4, sprite.width, sprite.height);
 
         ctx.drawImage(sprite, cx - hw, cy - hh);
+
+        // Flashing hazard lights when yielding after horn/click
+        if (car.flashTimer > 0 && Math.floor(car.flashTimer * 16) % 2 === 0) {
+          ctx.fillStyle = "#facc15";
+          ctx.fillRect(cx - hw, cy - hh + 2, 6, 6);
+          ctx.fillRect(cx + hw - 6, cy - hh + 2, 6, 6);
+          ctx.fillRect(cx - hw, cy + hh - 8, 6, 6);
+          ctx.fillRect(cx + hw - 6, cy + hh - 8, 6, 6);
+        }
       }
     }
 
@@ -698,6 +723,170 @@
         const cx = Math.floor(layout.left + layout.laneWidth * (i + 0.5));
         ctx.fillRect(cx - 10, this.logicalHeight - 6, 20, 3);
       }
+      ctx.restore();
+    }
+
+    _drawSteeringOverlay(ctx, player, world, input, layout, time) {
+      const target = world.lockedTarget;
+      if (!target) return;
+
+      let tx = target.x;
+      let ty = target.y;
+      if (target.kind === "bay" && world.activeBay) {
+        tx = world.activeBay.side === "left" ? layout.left + 32 : layout.right - 32;
+        ty = world.activeBay.y + world.activeBay.height / 2;
+      } else if (target.kind === "item" && target.ref) {
+        tx = target.ref.x;
+        ty = target.ref.y;
+      }
+      if (typeof tx !== "number" || typeof ty !== "number") return;
+
+      const color = target.color || "#f8fafc";
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -time * 40;
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target marker ring
+      const size = 14 + Math.sin(time * 10) * 3;
+      ctx.globalAlpha = 0.9;
+      ctx.strokeRect(Math.floor(tx - size / 2), Math.floor(ty - size / 2), size, size);
+      ctx.restore();
+    }
+
+    _drawHornWaves(ctx, hornWaves) {
+      ctx.save();
+      for (const w of hornWaves) {
+        const alpha = Math.max(0, w.life / w.maxLife);
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(Math.floor(w.x), Math.floor(w.y), w.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawHoverReticle(ctx, world, input, time) {
+      if (!input || !input.pointer || !input.pointer.inside) return;
+      const hover = world.hoveredObject;
+
+      ctx.save();
+      if (hover) {
+        const pulse = Math.round(Math.sin(time * 10) * 2);
+        const hw = Math.floor(hover.w / 2) + pulse;
+        const hh = Math.floor(hover.h / 2) + pulse;
+        const x = Math.floor(hover.x);
+        const y = Math.floor(hover.y);
+        const corner = 7;
+
+        ctx.strokeStyle = hover.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        // Top-left bracket
+        ctx.moveTo(x - hw, y - hh + corner);
+        ctx.lineTo(x - hw, y - hh);
+        ctx.lineTo(x - hw + corner, y - hh);
+        // Top-right bracket
+        ctx.moveTo(x + hw - corner, y - hh);
+        ctx.lineTo(x + hw, y - hh);
+        ctx.lineTo(x + hw, y - hh + corner);
+        // Bottom-left bracket
+        ctx.moveTo(x - hw, y + hh - corner);
+        ctx.lineTo(x - hw, y + hh);
+        ctx.lineTo(x - hw + corner, y + hh);
+        // Bottom-right bracket
+        ctx.moveTo(x + hw - corner, y + hh);
+        ctx.lineTo(x + hw, y + hh);
+        ctx.lineTo(x + hw, y + hh - corner);
+        ctx.stroke();
+
+        // Compact label pill above object
+        ctx.font = "900 10px Consolas, monospace";
+        const tw = ctx.measureText(hover.label).width + 10;
+        const lx = Math.floor(x - tw / 2);
+        const ly = Math.max(8, Math.floor(y - hh - 18));
+        ctx.fillStyle = "rgba(11, 15, 23, 0.9)";
+        ctx.fillRect(lx, ly, tw, 14);
+        ctx.strokeStyle = hover.color;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(lx + 0.5, ly + 0.5, tw - 1, 13);
+        ctx.fillStyle = hover.color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(hover.label, x, ly + 7.5);
+      } else {
+        // Minimal crosshair cursor on empty road
+        const px = Math.floor(input.pointer.x);
+        const py = Math.floor(input.pointer.y);
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px - 7, py);
+        ctx.lineTo(px - 2, py);
+        ctx.moveTo(px + 2, py);
+        ctx.lineTo(px + 7, py);
+        ctx.moveTo(px, py - 7);
+        ctx.lineTo(px, py - 2);
+        ctx.moveTo(px, py + 2);
+        ctx.lineTo(px, py + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawControlHud(ctx, world, input, state) {
+      if (!world || !input || state === TaxiRush.CONFIG.STATES.TITLE) return;
+      const cfg = TaxiRush.CONFIG.PLAYER;
+      const hornReady = 1 - Math.min(1, world.hornCooldown / cfg.HORN_COOLDOWN);
+      const dashReady = 1 - Math.min(1, world.dashCooldown / cfg.DASH_COOLDOWN);
+
+      const x = 12;
+      const y = this.logicalHeight - 54;
+      const w = 164;
+      const h = 42;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 15, 23, 0.82)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      const device = input.activeDevice === "mouse"
+        ? (input.mouseMode === "drag" ? "MOUSE:DRAG" : "MOUSE:FLW")
+        : "KEYBOARD";
+
+      ctx.fillStyle = "#facc15";
+      ctx.font = "700 10px Consolas, monospace";
+      ctx.textBaseline = "top";
+      ctx.fillText(device, x + 8, y + 6);
+
+      // Horn bar
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 9px Consolas, monospace";
+      ctx.fillText("HORN", x + 8, y + 22);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x + 36, y + 23, 40, 7);
+      ctx.fillStyle = hornReady >= 1 ? "#facc15" : "#ca8a04";
+      ctx.fillRect(x + 36, y + 23, Math.round(40 * hornReady), 7);
+
+      // Dash bar
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText("DASH", x + 86, y + 22);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x + 114, y + 23, 40, 7);
+      ctx.fillStyle = dashReady >= 1 ? "#38bdf8" : "#0369a1";
+      ctx.fillRect(x + 114, y + 23, Math.round(40 * dashReady), 7);
+
       ctx.restore();
     }
 

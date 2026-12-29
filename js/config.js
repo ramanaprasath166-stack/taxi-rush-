@@ -13,12 +13,19 @@
     MAX_DELTA: 0.05,
     MAX_STEPS_PER_FRAME: 5,
 
-    // Placeholder player dimensions for Phase 1 loop verification
+    // Player physics & responsive control tuning
     PLAYER: Object.freeze({
-      WIDTH: 40,
-      HEIGHT: 68,
-      SPEED: 290,
+      WIDTH: 32,
+      HEIGHT: 50,
+      SPEED: 300,
+      ACCEL: 1900,
+      DECEL: 1500,
       START_Y_OFFSET: 96,
+      HORN_COOLDOWN: 1.2,
+      HORN_RADIUS: 185,
+      DASH_COOLDOWN: 2.4,
+      DASH_DURATION: 0.42,
+      CONE_KICK_RANGE: 180,
     }),
 
     // Explicit finite game states

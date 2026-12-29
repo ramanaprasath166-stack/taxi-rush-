@@ -14,7 +14,7 @@
         <span class="brand-badge" aria-hidden="true">TAXI</span>
         <div>
           <h1>Taxi Rush</h1>
-          <p class="subtitle">Phase 2 &middot; 2D Pixel Environment &amp; Interactive World</p>
+          <p class="subtitle">Phase 3 &middot; Responsive Keyboard &amp; Mouse Control</p>
         </div>
       </div>
 
@@ -55,10 +55,10 @@
 
         <div class="overlay" id="overlay" role="dialog" aria-modal="false" aria-labelledby="overlayTitle">
           <div class="overlay-card">
-            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 2 Ready</p>
+            <p class="overlay-eyebrow" id="overlayEyebrow">Phase 3 Ready</p>
             <h2 id="overlayTitle">Taxi Rush</h2>
             <p class="overlay-message" id="overlayMessage">
-              Pick up waving passengers from yellow bays, dodge cones and traffic, grab coins &amp; fuel, and drop off at green bays!
+              Steer with WASD/Arrows or your Mouse. Click bays, coins, fuel, cones, or cars to interact directly!
             </p>
 
             <div class="level-picker" id="levelPicker" aria-label="Select level"></div>
@@ -74,6 +74,7 @@
         <div class="control-buttons">
           <button type="button" class="btn btn-secondary" id="btnPause">Pause</button>
           <button type="button" class="btn btn-secondary" id="btnRestart">Restart</button>
+          <button type="button" class="btn btn-secondary" id="btnMouseMode" aria-pressed="true" title="Toggle mouse steering mode (M)">Mouse: Follow</button>
           <button type="button" class="btn btn-secondary" id="btnDebug" aria-pressed="false">Debug: Off</button>
           <button type="button" class="btn btn-secondary" id="btnTitle">Menu</button>
         </div>
@@ -82,12 +83,13 @@
 
     <footer class="game-footer">
       <div class="controls-hint">
-        <span><kbd>Arrow Keys</kbd> / <kbd>WASD</kbd> Drive</span>
-        <span><kbd>Yellow Bay</kbd> Pickup</span>
-        <span><kbd>Green Bay</kbd> Drop-off</span>
-        <span><kbd>P</kbd> / <kbd>Esc</kbd> Pause</span>
-        <span><kbd>R</kbd> Restart</span>
-        <span><kbd>F3</kbd> Debug</span>
+        <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Steer</span>
+        <span><kbd>Q</kbd>/<kbd>E</kbd> Lane</span>
+        <span><kbd>Space</kbd> / <kbd>R-Click</kbd> Horn</span>
+        <span><kbd>Shift</kbd> Dash</span>
+        <span><kbd>Click</kbd> Objects</span>
+        <span><kbd>M</kbd> Mouse Mode</span>
+        <span><kbd>P</kbd> Pause</span>
       </div>
       <div class="phase-note">Logical Canvas: 800 &times; 500 px &middot; Fixed Step: 60 Hz</div>
     </footer>

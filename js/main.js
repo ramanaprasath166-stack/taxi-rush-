@@ -24,12 +24,13 @@
       levelStrip: document.getElementById("levelStrip"),
       btnPause: document.getElementById("btnPause"),
       btnRestart: document.getElementById("btnRestart"),
+      btnMouseMode: document.getElementById("btnMouseMode"),
       btnDebug: document.getElementById("btnDebug"),
       btnTitle: document.getElementById("btnTitle"),
     };
 
     const renderer = new TaxiRush.Renderer(canvas);
-    const input = new TaxiRush.InputManager(global);
+    const input = new TaxiRush.InputManager(global, canvas);
     const world = new TaxiRush.WorldSystem();
 
     const engine = new TaxiRush.GameEngine({
@@ -96,6 +97,12 @@
   function wireToolbar(engine, ui) {
     ui.btnPause.addEventListener("click", () => engine.togglePause());
     ui.btnRestart.addEventListener("click", () => engine.restartLevel());
+    if (ui.btnMouseMode) {
+      ui.btnMouseMode.addEventListener("click", () => {
+        engine.input.toggleMouseMode();
+        syncHud(engine.getSnapshot(), ui);
+      });
+    }
     ui.btnDebug.addEventListener("click", () => engine.toggleDebug());
     ui.btnTitle.addEventListener("click", () => engine.returnToTitle());
   }
@@ -127,6 +134,12 @@
 
     ui.btnDebug.setAttribute("aria-pressed", String(snapshot.showDebug));
     ui.btnDebug.textContent = snapshot.showDebug ? "Debug: On" : "Debug: Off";
+
+    if (ui.btnMouseMode && snapshot.input) {
+      const isFollow = snapshot.input.mouseMode === "follow";
+      ui.btnMouseMode.textContent = isFollow ? "Mouse: Follow" : "Mouse: Drag";
+      ui.btnMouseMode.setAttribute("aria-pressed", String(isFollow));
+    }
   }
 
   function syncOverlay(engine, ui) {
@@ -146,7 +159,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 2 · 2D Pixel City World";
+      ui.overlayEyebrow.textContent = "Phase 3 · Keyboard + Mouse Control";
       ui.overlayTitle.textContent = "Taxi Rush";
       ui.overlayMessage.textContent = `Level ${level.id}: ${level.name} — ${level.subtitle}`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {

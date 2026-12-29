@@ -24,11 +24,22 @@
       this.items = []; // coins, fuel, boost pads, cones, barriers
       this.particles = [];
       this.popups = [];
+      this.hornWaves = [];
 
       // Active fare objective
       this.hasPassenger = false;
       this.passengerVariant = 0;
       this.activeBay = null; // { type: 'PICKUP'|'DROPOFF', side: 'left'|'right', y, height, width }
+      this.bayPulseTimer = 0;
+
+      // Phase 3 interactive targeting & ability state
+      this.lockedTarget = null; // { kind: 'bay'|'item'|'point', ref?, x?, y?, label, color }
+      this.hoveredObject = null;
+      this.laneSnapX = null;
+      this.waypointPulse = 0;
+      this.hornCooldown = 0;
+      this.dashCooldown = 0;
+      this.dashTimer = 0;
 
       // Player state modifiers
       this.boostTimer = 0;
@@ -73,9 +84,18 @@
       this.items = [];
       this.particles = [];
       this.popups = [];
+      this.hornWaves = [];
 
       this.hasPassenger = false;
       this.passengerVariant = Math.floor(Math.random() * 4);
+      this.bayPulseTimer = 0;
+      this.lockedTarget = null;
+      this.hoveredObject = null;
+      this.laneSnapX = null;
+      this.waypointPulse = 0;
+      this.hornCooldown = 0;
+      this.dashCooldown = 0;
+      this.dashTimer = 0;
       this.boostTimer = 0;
       this.slowTimer = 0;
       this.invulnTimer = 0;
@@ -103,17 +123,23 @@
       this.elapsed += dt;
       const baseSpeed = this.level.scrollSpeed;
 
-      // Apply speed boost / slow modifier to scrolling feel & player handling
+      // Apply speed boost / dash / slow modifier to scrolling feel & player handling
       if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+      if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+      if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+      if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
+      if (this.bayPulseTimer > 0) this.bayPulseTimer = Math.max(0, this.bayPulseTimer - dt);
+      if (this.waypointPulse > 0) this.waypointPulse = Math.max(0, this.waypointPulse - dt);
       if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
-      const speedFactor = this.boostTimer > 0 ? 1.42 : this.slowTimer > 0 ? 0.62 : 1.0;
+      const isBoosted = this.boostTimer > 0 || this.dashTimer > 0;
+      const speedFactor = isBoosted ? 1.42 : this.slowTimer > 0 ? 0.62 : 1.0;
       const worldSpeed = baseSpeed * speedFactor;
 
-      // Dynamically tune player speed for responsive boost/slow feel
-      engine.player.speed = TaxiRush.CONFIG.PLAYER.SPEED * (this.boostTimer > 0 ? 1.28 : this.slowTimer > 0 ? 0.72 : 1.0);
+      // Dynamically tune player speed for responsive boost/dash/slow feel
+      engine.player.speed = TaxiRush.CONFIG.PLAYER.SPEED * (isBoosted ? 1.32 : this.slowTimer > 0 ? 0.72 : 1.0);
 
       // Compute subtle visual tilt from horizontal velocity
       const dx = engine.player.x - this.prevPlayerX;
@@ -142,8 +168,357 @@
       this._updateTraffic(dt, worldSpeed, engine);
       this._updateItems(dt, worldSpeed, engine);
       this._updateObjectiveBay(dt, worldSpeed, engine);
+      this._updateHornWaves(dt);
       this._updateParticles(dt);
       this._updatePopups(dt);
+
+      // Update live hover highlight for interactive objects
+      if (engine.input && engine.input.pointer && engine.input.pointer.inside) {
+        this.hoveredObject = this.hitTestObject(engine.input.pointer.x, engine.input.pointer.y);
+      } else {
+        this.hoveredObject = null;
+      }
+
+      // Clear stale locked target once collected, hit, or off-screen
+      if (this.lockedTarget) {
+        if (this.lockedTarget.kind === "item") {
+          const it = this.lockedTarget.ref;
+          if (!it || it.collected || it.hit || it.triggered || it.kicked || it.y > this.bounds.canvasHeight + 40) {
+            this.lockedTarget = null;
+          }
+        } else if (this.lockedTarget.kind === "bay") {
+          if (!this.activeBay || this.activeBay !== this.lockedTarget.ref || this.activeBay.triggered) {
+            this.lockedTarget = null;
+          }
+        } else if (this.lockedTarget.kind === "point") {
+          const dist = Math.hypot(engine.player.x - this.lockedTarget.x, engine.player.y - this.lockedTarget.y);
+          if (dist < 14) {
+            this.lockedTarget = null;
+          }
+        }
+      }
+    }
+
+    /**
+     * Clears any click-lock or lane-snap target when manual keyboard movement takes over.
+     */
+    clearAutoTarget() {
+      this.lockedTarget = null;
+      this.laneSnapX = null;
+    }
+
+    /**
+     * Returns the current automated steering target (lane snap, locked object, or mouse cursor).
+     */
+    getSteeringTarget(player, input) {
+      if (this.laneSnapX !== null) {
+        if (Math.abs(player.x - this.laneSnapX) < 6) {
+          this.laneSnapX = null;
+        } else {
+          return { x: this.laneSnapX, y: player.y, snapOnlyX: true };
+        }
+      }
+
+      if (this.lockedTarget) {
+        if (this.lockedTarget.kind === "bay" && this.activeBay) {
+          const tx =
+            this.activeBay.side === "left"
+              ? this.bounds.left + 32
+              : this.bounds.right - 32;
+          const ty = Math.max(
+            60,
+            Math.min(this.bounds.canvasHeight - 52, this.activeBay.y + this.activeBay.height / 2)
+          );
+          return { x: tx, y: ty, snapOnlyX: false };
+        }
+        if (this.lockedTarget.kind === "item" && this.lockedTarget.ref) {
+          return {
+            x: this.lockedTarget.ref.x,
+            y: Math.max(54, Math.min(this.bounds.canvasHeight - 48, this.lockedTarget.ref.y)),
+            snapOnlyX: false,
+          };
+        }
+        if (this.lockedTarget.kind === "point") {
+          return { x: this.lockedTarget.x, y: this.lockedTarget.y, snapOnlyX: false };
+        }
+      }
+
+      if (input && typeof input.isMouseSteeringActive === "function" && input.isMouseSteeringActive()) {
+        return { x: input.pointer.x, y: input.pointer.y, snapOnlyX: false };
+      }
+
+      return null;
+    }
+
+    /**
+     * Finds the interactive object under logical canvas coordinates (x, y).
+     */
+    hitTestObject(x, y) {
+      if (!this.bounds) return null;
+
+      // 1. Active Pickup / Drop-off bay (includes sidewalk passenger area)
+      if (this.activeBay && !this.activeBay.triggered) {
+        const bay = this.activeBay;
+        const bx = bay.side === "left" ? this.bounds.leftSidewalkX : this.bounds.right - 68;
+        const bw = this.bounds.sidewalkWidth + 68;
+        if (x >= bx && x <= bx + bw && y >= bay.y - 24 && y <= bay.y + bay.height + 12) {
+          const isPickup = bay.type === "PICKUP";
+          return {
+            kind: "bay",
+            ref: bay,
+            x: bay.side === "left" ? this.bounds.left + 34 : this.bounds.right - 34,
+            y: bay.y + bay.height / 2,
+            w: 64,
+            h: bay.height,
+            color: isPickup ? "#facc15" : "#4ade80",
+            label: isPickup ? "PICKUP" : "DROP",
+          };
+        }
+      }
+
+      // 2. Collectibles & hazards (generous click radius for fast arcade feel)
+      for (let i = this.items.length - 1; i >= 0; i--) {
+        const item = this.items[i];
+        if (item.collected || item.hit || item.triggered || item.kicked) continue;
+        const pad = item.type === "coin" ? 16 : 12;
+        if (
+          Math.abs(x - item.x) <= item.width / 2 + pad &&
+          Math.abs(y - item.y) <= item.height / 2 + pad
+        ) {
+          const meta = {
+            coin: { color: "#facc15", label: "COIN" },
+            fuel: { color: "#4ade80", label: "+5s FUEL" },
+            boost: { color: "#38bdf8", label: "BOOST" },
+            cone: { color: "#fb923c", label: "KICK" },
+            barrier: { color: "#f59e0b", label: "AVOID" },
+          }[item.type] || { color: "#f8fafc", label: "ITEM" };
+          return {
+            kind: "item",
+            ref: item,
+            x: item.x,
+            y: item.y,
+            w: item.width + 12,
+            h: item.height + 12,
+            color: meta.color,
+            label: meta.label,
+          };
+        }
+      }
+
+      // 3. Traffic cars
+      for (let i = this.traffic.length - 1; i >= 0; i--) {
+        const car = this.traffic[i];
+        if (
+          Math.abs(x - car.x) <= car.width / 2 + 10 &&
+          Math.abs(y - car.y) <= car.height / 2 + 10
+        ) {
+          return {
+            kind: "car",
+            ref: car,
+            x: car.x,
+            y: car.y,
+            w: car.width + 10,
+            h: car.height + 10,
+            color: "#f87171",
+            label: "HONK",
+          };
+        }
+      }
+
+      return null;
+    }
+
+    /**
+     * Handles pointer click / tap on the canvas to control the player or interactive objects.
+     */
+    handlePointerClick(x, y, engine) {
+      if (!this.bounds || !engine) return;
+      this.laneSnapX = null;
+
+      const hit = this.hitTestObject(x, y);
+
+      if (hit) {
+        if (hit.kind === "bay") {
+          this.lockedTarget = {
+            kind: "bay",
+            ref: hit.ref,
+            label: hit.label,
+            color: hit.color,
+          };
+          this.bayPulseTimer = 0.7;
+          this._spawnPopup(hit.x, Math.max(30, hit.y - 42), hit.label === "PICKUP" ? "TO PICKUP" : "TO DROP", hit.color);
+          return;
+        }
+
+        if (hit.kind === "item") {
+          const item = hit.ref;
+          if (item.type === "coin" || item.type === "fuel" || item.type === "boost") {
+            this.lockedTarget = {
+              kind: "item",
+              ref: item,
+              label: hit.label,
+              color: hit.color,
+            };
+            this._spawnBurst(item.x, item.y, hit.color, 6);
+            return;
+          }
+
+          if (item.type === "cone") {
+            const dist = Math.hypot(item.x - engine.player.x, item.y - engine.player.y);
+            if (dist <= TaxiRush.CONFIG.PLAYER.CONE_KICK_RANGE) {
+              item.kicked = true;
+              item.vx = item.x >= engine.player.x ? 260 : -260;
+              item.vy = -120;
+              engine.score += Math.round(10 * this.level.scoreMultiplier);
+              this._spawnPopup(item.x, item.y - 16, "KICK! +10", "#fb923c");
+              this._spawnBurst(item.x, item.y, "#f97316", 10);
+              return;
+            }
+          }
+
+          // Distant cone or barrier: steer cleanly into an adjacent safe lane
+          const dodgeLane = this._pickAdjacentLane(item.x);
+          const dodgeX = this._getLaneCenter(dodgeLane);
+          this.lockedTarget = {
+            kind: "point",
+            x: dodgeX,
+            y: Math.max(80, Math.min(this.bounds.canvasHeight - 60, item.y)),
+            label: "AVOID",
+            color: "#f59e0b",
+          };
+          this.waypointPulse = 0.6;
+          this._spawnPopup(dodgeX, Math.max(40, item.y - 16), "AVOID", "#f59e0b");
+          return;
+        }
+
+        if (hit.kind === "car") {
+          this._nudgeCar(hit.ref, true);
+          this.hornWaves.push({
+            x: engine.player.x,
+            y: engine.player.y,
+            radius: 16,
+            maxRadius: Math.max(120, Math.hypot(hit.ref.x - engine.player.x, hit.ref.y - engine.player.y) + 28),
+            life: 0.4,
+            maxLife: 0.4,
+          });
+          return;
+        }
+      }
+
+      // Empty road click: place a crisp waypoint marker and steer there
+      const clampedX = Math.max(
+        this.bounds.left + 28,
+        Math.min(this.bounds.right - 28, x)
+      );
+      const clampedY = Math.max(52, Math.min(this.bounds.canvasHeight - 44, y));
+      this.lockedTarget = {
+        kind: "point",
+        x: clampedX,
+        y: clampedY,
+        label: "MOVE",
+        color: "#f8fafc",
+      };
+      this.waypointPulse = 0.55;
+    }
+
+    /**
+     * Triggers the Taxi Horn wave (Space / H / Right-Click):
+     * Yields nearby traffic cars, alerts waiting passengers, wobbles cones.
+     */
+    triggerHorn(engine) {
+      if (this.hornCooldown > 0 || !engine || !this.bounds) return false;
+      const cfg = TaxiRush.CONFIG.PLAYER;
+      this.hornCooldown = cfg.HORN_COOLDOWN;
+
+      const p = engine.player;
+      this.hornWaves.push({
+        x: p.x,
+        y: p.y,
+        radius: 18,
+        maxRadius: cfg.HORN_RADIUS,
+        life: 0.45,
+        maxLife: 0.45,
+      });
+
+      let yielded = 0;
+      for (const car of this.traffic) {
+        const dist = Math.hypot(car.x - p.x, car.y - p.y);
+        if (dist <= cfg.HORN_RADIUS + 35) {
+          this._nudgeCar(car, yielded === 0);
+          yielded += 1;
+        }
+      }
+
+      if (this.activeBay && this.activeBay.type === "PICKUP") {
+        const bayX = this.activeBay.side === "left" ? this.bounds.left + 32 : this.bounds.right - 32;
+        const dist = Math.hypot(bayX - p.x, this.activeBay.y - p.y);
+        if (dist < 320) {
+          this.bayPulseTimer = 1.0;
+          this._spawnPopup(bayX, Math.max(30, this.activeBay.y - 12), "HERE!", "#facc15");
+        }
+      }
+
+      if (yielded === 0) {
+        this._spawnPopup(p.x, p.y - 34, "BEEP!", "#fef08a");
+      }
+      return true;
+    }
+
+    /**
+     * Triggers a short manual turbo dash (Shift key).
+     */
+    triggerDash(engine) {
+      if (this.dashCooldown > 0 || !engine) return false;
+      const cfg = TaxiRush.CONFIG.PLAYER;
+      this.dashCooldown = cfg.DASH_COOLDOWN;
+      this.dashTimer = cfg.DASH_DURATION;
+      this.slowTimer = 0;
+      this._triggerShake(2.5, 0.14);
+      this._spawnPopup(engine.player.x, engine.player.y - 34, "DASH!", "#38bdf8");
+      this._spawnBurst(engine.player.x, engine.player.y + 22, "#38bdf8", 12);
+      return true;
+    }
+
+    /**
+     * Quick-steps the player target to the adjacent lane center (Q / E keys).
+     */
+    stepLane(direction, engine) {
+      if (!this.bounds || !engine) return;
+      const current = this._getClosestLane(engine.player.x);
+      const next = Math.max(0, Math.min(this.level.lanes - 1, current + direction));
+      this.lockedTarget = null;
+      this.laneSnapX = this._getLaneCenter(next);
+    }
+
+    _getClosestLane(x) {
+      const raw = (x - this.bounds.left) / this.bounds.laneWidth - 0.5;
+      return Math.max(0, Math.min(this.level.lanes - 1, Math.round(raw)));
+    }
+
+    _pickAdjacentLane(x) {
+      const lane = this._getClosestLane(x);
+      if (lane === 0) return 1;
+      if (lane >= this.level.lanes - 1) return this.level.lanes - 2;
+      return Math.random() > 0.5 ? lane + 1 : lane - 1;
+    }
+
+    _nudgeCar(car, showText) {
+      const targetLane = this._pickAdjacentLane(car.x);
+      car.targetX = this._getLaneCenter(targetLane);
+      car.flashTimer = 0.85;
+      if (showText) {
+        this._spawnPopup(car.x, car.y - 30, "YIELD!", "#fca5a5");
+      }
+      this._spawnBurst(car.x, car.y, "#fde047", 6);
+    }
+
+    _updateHornWaves(dt) {
+      for (const w of this.hornWaves) {
+        w.life -= dt;
+        const progress = 1 - Math.max(0, w.life / w.maxLife);
+        w.radius = 18 + (w.maxRadius - 18) * progress;
+      }
+      this.hornWaves = this.hornWaves.filter((w) => w.life > 0);
     }
 
     /**
@@ -514,6 +889,20 @@
         // Oncoming scroll speed relative to player's driving pace
         car.y += (worldSpeed - car.relSpeed * 0.45) * dt;
 
+        // Smooth lane yield when honked or clicked
+        if (typeof car.targetX === "number") {
+          const diff = car.targetX - car.x;
+          if (Math.abs(diff) < 3) {
+            car.x = car.targetX;
+            car.targetX = null;
+          } else {
+            car.x += Math.sign(diff) * Math.min(Math.abs(diff), 155 * dt);
+          }
+        }
+        if (car.flashTimer > 0) {
+          car.flashTimer = Math.max(0, car.flashTimer - dt);
+        }
+
         // Player collision check (slightly forgiving inset hitbox)
         if (this.invulnTimer <= 0 && this._rectOverlap(p, car, 5)) {
           this.invulnTimer = 0.9;
@@ -541,6 +930,13 @@
       const p = engine.player;
 
       for (const item of this.items) {
+        if (item.kicked) {
+          item.x += (item.vx || 0) * dt;
+          item.y += (item.vy || 0) * dt + worldSpeed * 0.35 * dt;
+          item.vy = (item.vy || 0) + 280 * dt;
+          continue;
+        }
+
         item.y += worldSpeed * dt;
 
         if (item.collected || item.triggered || item.hit) continue;
@@ -594,7 +990,7 @@
     }
 
     _spawnExhaustParticle(player) {
-      const isBoost = this.boostTimer > 0;
+      const isBoost = this.boostTimer > 0 || this.dashTimer > 0;
       this.particles.push({
         x: player.x + (Math.random() - 0.5) * 14,
         y: player.y + player.height / 2 + 2,

@@ -199,6 +199,7 @@
         scrollOffset: this.scrollOffset,
         player: this.player,
         world: this.world,
+        input: this.input,
         systems: this.systems,
         fps: this.fps,
         lastDt: this.lastDt,
@@ -228,20 +229,79 @@
         }
       });
       this.input.onAction("toggleDebug", () => this.toggleDebug());
-      this.input.onAction("confirm", () => {
-        const STATES = this.config.STATES;
-        if (this.state === STATES.TITLE) {
-          this.startGame(this.selectedLevelIndex);
-        } else if (this.state === STATES.PAUSED) {
-          this.togglePause();
-        } else if (this.state === STATES.LEVEL_COMPLETE) {
-          this.nextLevel();
-        } else if (this.state === STATES.GAME_OVER) {
-          this.restartLevel();
-        } else if (this.state === STATES.VICTORY) {
-          this.startGame(0);
+      this.input.onAction("keyboardMove", () => {
+        if (this.world && typeof this.world.clearAutoTarget === "function") {
+          this.world.clearAutoTarget();
         }
       });
+      this.input.onAction("laneLeft", () => {
+        if (this.state === this.config.STATES.PLAYING && this.world && typeof this.world.stepLane === "function") {
+          this.world.stepLane(-1, this);
+        }
+      });
+      this.input.onAction("laneRight", () => {
+        if (this.state === this.config.STATES.PLAYING && this.world && typeof this.world.stepLane === "function") {
+          this.world.stepLane(1, this);
+        }
+      });
+      this.input.onAction("horn", () => {
+        if (this.state === this.config.STATES.PLAYING && this.world && typeof this.world.triggerHorn === "function") {
+          this.world.triggerHorn(this);
+        }
+      });
+      this.input.onAction("dash", () => {
+        if (this.state === this.config.STATES.PLAYING && this.world && typeof this.world.triggerDash === "function") {
+          this.world.triggerDash(this);
+        }
+      });
+      this.input.onAction("toggleMouseMode", () => {
+        if (typeof this.input.toggleMouseMode === "function") {
+          this.input.toggleMouseMode();
+          this._emitHudUpdate(true);
+        }
+      });
+      this.input.onAction("space", () => {
+        const STATES = this.config.STATES;
+        if (this.state === STATES.PLAYING) {
+          if (this.world && typeof this.world.triggerHorn === "function") {
+            this.world.triggerHorn(this);
+          }
+        } else {
+          this._handleConfirmAction();
+        }
+      });
+      this.input.onAction("confirm", () => this._handleConfirmAction());
+
+      if (typeof this.input.onPointerClick === "function") {
+        this.input.onPointerClick((x, y) => {
+          if (this.state === this.config.STATES.PLAYING && this.world && typeof this.world.handlePointerClick === "function") {
+            this.world.handlePointerClick(x, y, this);
+          }
+        });
+      }
+
+      if (typeof this.input.onRightClick === "function") {
+        this.input.onRightClick(() => {
+          if (this.state === this.config.STATES.PLAYING && this.world && typeof this.world.triggerHorn === "function") {
+            this.world.triggerHorn(this);
+          }
+        });
+      }
+    }
+
+    _handleConfirmAction() {
+      const STATES = this.config.STATES;
+      if (this.state === STATES.TITLE) {
+        this.startGame(this.selectedLevelIndex);
+      } else if (this.state === STATES.PAUSED) {
+        this.togglePause();
+      } else if (this.state === STATES.LEVEL_COMPLETE) {
+        this.nextLevel();
+      } else if (this.state === STATES.GAME_OVER) {
+        this.restartLevel();
+      } else if (this.state === STATES.VICTORY) {
+        this.startGame(0);
+      }
     }
 
     _loop(timestamp) {
@@ -327,21 +387,59 @@
     }
 
     _updatePlaceholderPlayer(dt) {
+      const p = this.player;
+      const cfg = this.config.PLAYER;
       const move = this.input ? this.input.getMoveVector() : { x: 0, y: 0 };
-      if (move.x === 0 && move.y === 0) {
-        return;
+      let targetVx = 0;
+      let targetVy = 0;
+
+      if (move.x !== 0 || move.y !== 0) {
+        // Responsive manual keyboard steering takes immediate priority
+        if (this.world && typeof this.world.clearAutoTarget === "function") {
+          this.world.clearAutoTarget();
+        }
+        targetVx = move.x * p.speed;
+        targetVy = move.y * p.speed;
+      } else if (this.world && typeof this.world.getSteeringTarget === "function") {
+        const target = this.world.getSteeringTarget(p, this.input);
+        if (target) {
+          const dx = target.x - p.x;
+          const dy = target.snapOnlyX ? 0 : target.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 4) {
+            const arriveScale = dist < 44 ? dist / 44 : 1;
+            const speed = p.speed * Math.max(0.28, arriveScale);
+            targetVx = (dx / dist) * speed;
+            targetVy = (dy / dist) * speed;
+          }
+        }
+      }
+
+      // Smooth acceleration & crisp counter-steering deceleration
+      const accelRate = (targetVx !== 0 || targetVy !== 0) ? cfg.ACCEL : cfg.DECEL;
+      const maxDeltaV = accelRate * dt;
+      const dvx = targetVx - p.vx;
+      const dvy = targetVy - p.vy;
+      const dvLen = Math.hypot(dvx, dvy);
+
+      if (dvLen <= maxDeltaV) {
+        p.vx = targetVx;
+        p.vy = targetVy;
+      } else {
+        p.vx += (dvx / dvLen) * maxDeltaV;
+        p.vy += (dvy / dvLen) * maxDeltaV;
       }
 
       const bounds = TaxiRush.getRoadBounds(this.level, this.config.CANVAS_WIDTH);
-      const halfW = this.player.width / 2;
-      const halfH = this.player.height / 2;
+      const halfW = p.width / 2;
+      const halfH = p.height / 2;
       const minX = bounds.left + 12 + halfW;
       const maxX = bounds.right - 12 - halfW;
       const minY = halfH + 24;
       const maxY = this.config.CANVAS_HEIGHT - halfH - 18;
 
-      this.player.x = Math.max(minX, Math.min(maxX, this.player.x + move.x * this.player.speed * dt));
-      this.player.y = Math.max(minY, Math.min(maxY, this.player.y + move.y * this.player.speed * dt));
+      p.x = Math.max(minX, Math.min(maxX, p.x + p.vx * dt));
+      p.y = Math.max(minY, Math.min(maxY, p.y + p.vy * dt));
     }
 
     _render() {
@@ -356,8 +454,10 @@
       return {
         x: bounds.left + bounds.width / 2,
         y: this.config.CANVAS_HEIGHT - p.START_Y_OFFSET,
-        width: 32,
-        height: 50,
+        vx: 0,
+        vy: 0,
+        width: p.WIDTH,
+        height: p.HEIGHT,
         speed: p.SPEED,
       };
     }
