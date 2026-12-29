@@ -3,6 +3,13 @@
 
   const TaxiRush = (global.TaxiRush = global.TaxiRush || {});
 
+  const BAY_TRANSITIONS = Object.freeze({
+    WAITING: ["ENGAGED", "EXPIRED", "COMPLETED"],
+    ENGAGED: ["WAITING", "EXPIRED", "COMPLETED"],
+    EXPIRED: [],
+    COMPLETED: [],
+  });
+
   /**
    * Reusable passenger pickup, delivery, archetype, combo & deadline mechanic.
    * Each waiting passenger has a pickup deadline, and each aboard passenger has
@@ -11,6 +18,7 @@
   class FareManager {
     constructor(fareTypes) {
       this.fareTypes = fareTypes || TaxiRush.CONFIG.FARE_TYPES;
+      this.lastEvent = null;
       this.reset(TaxiRush.LEVELS[0]);
     }
 
@@ -31,6 +39,7 @@
       this.bestStreak = 0;
       this.onTimeDeliveries = 0;
       this.missedFares = 0;
+      this.lastEvent = null;
 
       this.spawnBay("PICKUP", -10);
     }
@@ -73,6 +82,7 @@
         y: typeof startY === "number" ? startY : -120,
         height: 86,
         triggered: false,
+        status: "WAITING", // WAITING | ENGAGED | EXPIRED | COMPLETED
         archetype: this.currentArchetype,
       };
     }
@@ -106,80 +116,109 @@
       // Countdown active pickup / delivery deadline
       this.fareTimer = Math.max(0, this.fareTimer - dt);
       if (this.fareTimer <= 0) {
+        TaxiRush.Collision.transitionState(bay, "EXPIRED", BAY_TRANSITIONS);
         this.missedFares += 1;
         this.streak = 0;
 
         if (bay.type === "PICKUP") {
+          this.lastEvent = { type: "PICKUP_EXPIRED", label: "FARE MISSED" };
           this.spawnBay("PICKUP", -120);
           if (typeof cb.onPickupExpired === "function") cb.onPickupExpired();
         } else {
           this.hasPassenger = false;
+          this.lastEvent = { type: "DELIVERY_EXPIRED", label: "LATE DELIVERY" };
           this.spawnBay("PICKUP", -125);
           if (typeof cb.onDeliveryExpired === "function") cb.onDeliveryExpired();
         }
         return;
       }
 
-      // Check forgiving curb-bay overlap (extends slightly into outer lane)
-      const zoneX = bay.side === "left" ? bounds.left : bounds.right - 74;
-      const zoneW = 74;
-      const overlaps =
-        !bay.triggered &&
-        player.x + player.width / 2 > zoneX &&
-        player.x - player.width / 2 < zoneX + zoneW &&
-        player.y + player.height / 2 > bay.y &&
-        player.y - player.height / 2 < bay.y + bay.height;
+      // Check forgiving sprite-box vs curb-bay overlap with explicit state validation
+      const bayBox = this.getBayBox(bay, bounds);
+      const playerBox = TaxiRush.Collision.getSpriteBox(player, 2, 2);
+      const overlapping = TaxiRush.Collision.aabbOverlap(playerBox, bayBox);
+      const validType =
+        (bay.type === "PICKUP" && !this.hasPassenger) ||
+        (bay.type === "DROPOFF" && this.hasPassenger);
 
-      if (overlaps) {
-        bay.triggered = true;
-        const arch = this.currentArchetype;
+      if (overlapping && validType && (bay.status === "WAITING" || bay.status === "ENGAGED")) {
+        TaxiRush.Collision.transitionState(bay, "ENGAGED", BAY_TRANSITIONS);
+        const coverage = TaxiRush.Collision.overlapRatio(playerBox, bayBox);
 
-        if (bay.type === "PICKUP") {
-          this.hasPassenger = true;
-          const pickupPts = Math.round(50 * this.level.scoreMultiplier * (arch.id === "VIP" ? 1.5 : 1));
-          this.spawnBay("DROPOFF", -140);
-          if (typeof cb.onPickup === "function") {
-            cb.onPickup({ points: pickupPts, archetype: arch });
+        // Complete docking once at least 18% of taxi sprite is inside the bay
+        if (coverage >= 0.18 && TaxiRush.Collision.transitionState(bay, "COMPLETED", BAY_TRANSITIONS)) {
+          bay.triggered = true;
+          const arch = this.currentArchetype;
+
+          if (bay.type === "PICKUP") {
+            this.hasPassenger = true;
+            const pickupPts = Math.round(50 * this.level.scoreMultiplier * (arch.id === "VIP" ? 1.5 : 1));
+            this.lastEvent = { type: "PICKUP_OK", label: `PICKUP ${arch.label}` };
+            this.spawnBay("DROPOFF", -140);
+            if (typeof cb.onPickup === "function") {
+              cb.onPickup({ points: pickupPts, archetype: arch });
+            }
+            return;
+          }
+
+          // Delivery completed on time!
+          this.hasPassenger = false;
+          this.onTimeDeliveries += 1;
+          this.streak += 1;
+          if (this.streak > this.bestStreak) {
+            this.bestStreak = this.streak;
+          }
+
+          const timeRatio = this.fareMaxTime > 0 ? this.fareTimer / this.fareMaxTime : 0;
+          const speedBonus = Math.round(timeRatio * 80);
+          const streakBonus = (this.streak - 1) * 40;
+          const totalPoints = Math.round(
+            (arch.payout + speedBonus + streakBonus) * this.level.scoreMultiplier
+          );
+          const timeBonus = arch.timeBonus;
+
+          this.lastEvent = { type: "DROPOFF_OK", label: `DROP ${arch.label}` };
+          this.spawnBay("PICKUP", -130);
+
+          if (typeof cb.onDropoff === "function") {
+            cb.onDropoff({
+              points: totalPoints,
+              timeBonus,
+              speedBonus,
+              streak: this.streak,
+              archetype: arch,
+              fast: timeRatio >= 0.45,
+            });
           }
           return;
         }
-
-        // Delivery completed on time!
-        this.hasPassenger = false;
-        this.onTimeDeliveries += 1;
-        this.streak += 1;
-        if (this.streak > this.bestStreak) {
-          this.bestStreak = this.streak;
-        }
-
-        const timeRatio = this.fareMaxTime > 0 ? this.fareTimer / this.fareMaxTime : 0;
-        const speedBonus = Math.round(timeRatio * 80);
-        const streakBonus = (this.streak - 1) * 40;
-        const totalPoints = Math.round(
-          (arch.payout + speedBonus + streakBonus) * this.level.scoreMultiplier
-        );
-
-        const timeBonus = arch.timeBonus;
-        this.spawnBay("PICKUP", -130);
-
-        if (typeof cb.onDropoff === "function") {
-          cb.onDropoff({
-            points: totalPoints,
-            timeBonus,
-            speedBonus,
-            streak: this.streak,
-            archetype: arch,
-            fast: timeRatio >= 0.45,
-          });
-        }
-        return;
+      } else if (bay.status === "ENGAGED") {
+        TaxiRush.Collision.transitionState(bay, "WAITING", BAY_TRANSITIONS);
       }
 
       // If driven past, loop the same bay back up while deadline continues ticking
       if (bay.y > bounds.canvasHeight + 40) {
         bay.y = -110;
         bay.triggered = false;
+        if (bay.status === "ENGAGED") {
+          TaxiRush.Collision.transitionState(bay, "WAITING", BAY_TRANSITIONS);
+        }
       }
+    }
+
+    getBayBox(bay, bounds) {
+      const zoneW = 74;
+      const left = bay.side === "left" ? bounds.left : bounds.right - zoneW;
+      return {
+        left,
+        right: left + zoneW,
+        top: bay.y,
+        bottom: bay.y + bay.height,
+        cx: left + zoneW / 2,
+        cy: bay.y + bay.height / 2,
+        w: zoneW,
+        h: bay.height,
+      };
     }
 
     getDeadlineRatio() {
@@ -187,11 +226,17 @@
     }
 
     hitTest(x, y, bounds) {
-      if (!this.activeBay || this.activeBay.triggered) return null;
+      if (!this.activeBay || this.activeBay.triggered || this.activeBay.status === "COMPLETED" || this.activeBay.status === "EXPIRED") {
+        return null;
+      }
       const bay = this.activeBay;
-      const bx = bay.side === "left" ? bounds.leftSidewalkX : bounds.right - 68;
-      const bw = bounds.sidewalkWidth + 68;
-      if (x >= bx && x <= bx + bw && y >= bay.y - 24 && y <= bay.y + bay.height + 12) {
+      const box = {
+        left: bay.side === "left" ? bounds.leftSidewalkX : bounds.right - 68,
+        right: (bay.side === "left" ? bounds.leftSidewalkX : bounds.right - 68) + bounds.sidewalkWidth + 68,
+        top: bay.y - 24,
+        bottom: bay.y + bay.height + 12,
+      };
+      if (TaxiRush.Collision.pointInBox(x, y, box, 0)) {
         const isPickup = bay.type === "PICKUP";
         return {
           kind: "bay",

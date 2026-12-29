@@ -17,6 +17,7 @@
     reset(startX) {
       this.integrity = this.config.MAX_INTEGRITY;
       this.maxIntegrity = this.config.MAX_INTEGRITY;
+      this.status = "NORMAL"; // NORMAL | BOOSTED | DASHING | SLOWED | SLIPPING | DAMAGED | DISABLED
       this.boostTimer = 0;
       this.dashTimer = 0;
       this.dashCooldown = 0;
@@ -58,6 +59,7 @@
       if (this.oilTimer > 0) this.oilTimer = Math.max(0, this.oilTimer - dt);
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
 
+      this.status = this._computeStatus();
       player.speed = this.getHandlingSpeed();
 
       // Oil slick lateral wobble drift
@@ -101,32 +103,69 @@
       this.oilTimer = Math.max(this.oilTimer, duration || this.config.OIL_SLIP_DURATION);
     }
 
+    _computeStatus() {
+      if (this.integrity <= 0) return "DISABLED";
+      if (this.invulnTimer > 0.45) return "DAMAGED";
+      if (this.dashTimer > 0) return "DASHING";
+      if (this.boostTimer > 0) return "BOOSTED";
+      if (this.oilTimer > 0) return "SLIPPING";
+      if (this.slowTimer > 0) return "SLOWED";
+      return "NORMAL";
+    }
+
+    getStatusLabel() {
+      const map = {
+        NORMAL: "OK",
+        BOOSTED: "BOOST",
+        DASHING: "DASH",
+        SLOWED: "SLOW",
+        SLIPPING: "OIL!",
+        DAMAGED: "HIT!",
+        DISABLED: "DOWN",
+      };
+      return map[this.status] || "OK";
+    }
+
     repair(amount) {
+      if (this.integrity <= 0 || this.integrity >= this.maxIntegrity) {
+        return false;
+      }
       const before = this.integrity;
       this.integrity = Math.min(this.maxIntegrity, this.integrity + (amount || 1));
       return this.integrity > before;
     }
 
     canTakeDamage() {
-      return this.invulnTimer <= 0;
+      return this.integrity > 0 && this.invulnTimer <= 0;
     }
 
-    applyCollisionDamage(amount, pushDir, player, bounds) {
-      if (this.invulnTimer > 0) {
+    applyCollisionDamage(amount, pushDir, player, bounds, separation) {
+      if (!this.canTakeDamage()) {
         return { damaged: false, destroyed: false };
       }
 
       this.integrity = Math.max(0, this.integrity - (amount || 1));
       this.invulnTimer = 0.95;
       this.slowTimer = Math.max(this.slowTimer, 0.65);
+      this.status = this.integrity <= 0 ? "DISABLED" : "DAMAGED";
 
-      // Gentle horizontal knockback clamped safely within road curbs
+      // Apply exact MTV sprite separation if available, else horizontal nudge
       if (bounds) {
         const halfW = player.width / 2;
-        player.x = Math.max(
-          bounds.left + 12 + halfW,
-          Math.min(bounds.right - 12 - halfW, player.x + pushDir * 24)
-        );
+        const halfH = player.height / 2;
+        const minX = bounds.left + 12 + halfW;
+        const maxX = bounds.right - 12 - halfW;
+        const minY = halfH + 24;
+        const maxY = bounds.canvasHeight - halfH - 18;
+
+        if (separation && (separation.dx !== 0 || separation.dy !== 0)) {
+          const pushX = separation.dx !== 0 ? separation.dx + Math.sign(separation.dx) * 8 : pushDir * 10;
+          const pushY = separation.dy !== 0 ? separation.dy + Math.sign(separation.dy) * 4 : 0;
+          player.x = Math.max(minX, Math.min(maxX, player.x + pushX));
+          player.y = Math.max(minY, Math.min(maxY, player.y + pushY));
+        } else {
+          player.x = Math.max(minX, Math.min(maxX, player.x + pushDir * 24));
+        }
       }
 
       return {
@@ -136,16 +175,17 @@
     }
 
     tryTriggerHorn() {
-      if (this.hornCooldown > 0) return false;
+      if (this.status === "DISABLED" || this.hornCooldown > 0) return false;
       this.hornCooldown = this.config.HORN_COOLDOWN;
       return true;
     }
 
     tryTriggerDash() {
-      if (this.dashCooldown > 0) return false;
+      if (this.status === "DISABLED" || this.dashCooldown > 0) return false;
       this.dashCooldown = this.config.DASH_COOLDOWN;
       this.dashTimer = this.config.DASH_DURATION;
       this.slowTimer = 0;
+      this.status = "DASHING";
       return true;
     }
 

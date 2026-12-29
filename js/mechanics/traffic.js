@@ -3,10 +3,25 @@
 
   const TaxiRush = (global.TaxiRush = global.TaxiRush || {});
 
+  const CAR_TRANSITIONS = Object.freeze({
+    CRUISING: ["YIELDING", "COLLIDED", "PASSED"],
+    YIELDING: ["CRUISING", "COLLIDED", "PASSED"],
+    COLLIDED: ["PASSED"],
+    PASSED: [],
+  });
+
+  const ITEM_TRANSITIONS = Object.freeze({
+    ACTIVE: ["COLLECTED", "TRIGGERED", "HIT", "KICKED"],
+    COLLECTED: [],
+    TRIGGERED: [],
+    HIT: [],
+    KICKED: [],
+  });
+
   /**
    * Reusable traffic & road hazards manager.
-   * Handles lane-safe spawning, oncoming vehicle yielding AI, near-miss detection,
-   * coins, fuel/repair canisters, boost pads, cones, barriers, and oil slicks.
+   * Uses TaxiRush.Collision for accurate sprite bounding boxes, MTV separation,
+   * lane-yield validation, vehicle spacing, and explicit object state transitions.
    */
   class TrafficManager {
     constructor() {
@@ -32,9 +47,9 @@
       const midLane = Math.floor(level.lanes / 2);
       const cx = this.getLaneCenter(midLane);
       this.items.push(
-        { type: "coin", x: cx, y: 210, width: 20, height: 20, collected: false },
-        { type: "coin", x: cx, y: 250, width: 20, height: 20, collected: false },
-        { type: "boost", x: this.getLaneCenter(0), y: 140, width: 34, height: 48, triggered: false }
+        { type: "coin", status: "ACTIVE", x: cx, y: 210, width: 20, height: 20, collected: false },
+        { type: "coin", status: "ACTIVE", x: cx, y: 250, width: 20, height: 20, collected: false },
+        { type: "boost", status: "ACTIVE", x: this.getLaneCenter(0), y: 140, width: 34, height: 48, triggered: false }
       );
     }
 
@@ -118,6 +133,7 @@
         variant,
         relSpeed: Math.max(60, this.level.trafficSpeed + speedJitter),
         lane: chosen,
+        status: "CRUISING", // CRUISING | YIELDING | COLLIDED | PASSED
         targetX: null,
         flashTimer: 0,
         nearMissAwarded: false,
@@ -134,6 +150,7 @@
         for (let i = 0; i < count; i++) {
           this.items.push({
             type: "coin",
+            status: "ACTIVE",
             x: cx,
             y: -40 - i * 38,
             width: 20,
@@ -144,6 +161,7 @@
       } else if (roll < 0.78) {
         this.items.push({
           type: "boost",
+          status: "ACTIVE",
           x: cx,
           y: -50,
           width: 34,
@@ -153,6 +171,7 @@
       } else {
         this.items.push({
           type: "fuel",
+          status: "ACTIVE",
           x: cx,
           y: -40,
           width: 24,
@@ -174,6 +193,7 @@
       if (roll < oilChance) {
         this.items.push({
           type: "oil",
+          status: "ACTIVE",
           x: cx,
           y: -45,
           width: 44,
@@ -183,6 +203,7 @@
       } else if (roll < oilChance + barrierChance) {
         this.items.push({
           type: "barrier",
+          status: "ACTIVE",
           x: cx,
           y: -45,
           width: 44,
@@ -192,6 +213,7 @@
       } else {
         this.items.push({
           type: "cone",
+          status: "ACTIVE",
           x: cx + (Math.random() - 0.5) * 24,
           y: -45,
           width: 20,
@@ -201,11 +223,46 @@
       }
     }
 
+    /**
+     * Validates an adjacent lane is actually clear before yielding a traffic car into it.
+     * Returns { yielded, blocked, targetX }.
+     */
     nudgeCar(car) {
-      const targetLane = this.pickAdjacentLane(car.x);
-      car.targetX = this.getLaneCenter(targetLane);
-      car.flashTimer = 0.85;
-      return car.targetX;
+      if (!car || car.status === "COLLIDED" || car.status === "PASSED") {
+        return { yielded: false, blocked: false, targetX: null };
+      }
+
+      const current = this.getClosestLane(car.x);
+      const candidates = [];
+      if (current > 0) candidates.push(current - 1);
+      if (current < this.level.lanes - 1) candidates.push(current + 1);
+      if (candidates.length === 2 && Math.random() > 0.5) {
+        candidates.reverse();
+      }
+
+      for (const lane of candidates) {
+        if (this.isLaneClearAt(lane, car.y, 76)) {
+          car.targetX = this.getLaneCenter(lane);
+          car.lane = lane;
+          car.flashTimer = 0.85;
+          TaxiRush.Collision.transitionState(car, "YIELDING", CAR_TRANSITIONS);
+          return { yielded: true, blocked: false, targetX: car.targetX };
+        }
+      }
+
+      car.flashTimer = 0.45;
+      return { yielded: false, blocked: true, targetX: null };
+    }
+
+    transitionItem(item, nextStatus) {
+      const ok = TaxiRush.Collision.transitionState(item, nextStatus, ITEM_TRANSITIONS);
+      if (ok) {
+        if (nextStatus === "COLLECTED") item.collected = true;
+        if (nextStatus === "TRIGGERED") item.triggered = true;
+        if (nextStatus === "HIT") item.hit = true;
+        if (nextStatus === "KICKED") item.kicked = true;
+      }
+      return ok;
     }
 
     update(dt, worldSpeed, player, callbacks) {
@@ -216,17 +273,23 @@
     }
 
     _updateTraffic(dt, worldSpeed, player, cb) {
+      const col = TaxiRush.Collision;
       const nearMargin = TaxiRush.CONFIG.PLAYER.NEAR_MISS_MARGIN;
+      const playerBox = col.getSpriteBox(player, 2, 2);
 
       for (const car of this.traffic) {
+        if (!car.status) car.status = "CRUISING";
         car.y += (worldSpeed - car.relSpeed * 0.45) * dt;
 
-        // Smooth lane yield after horn/click
+        // Smooth lane yield after validated horn/click
         if (typeof car.targetX === "number") {
           const diff = car.targetX - car.x;
           if (Math.abs(diff) < 3) {
             car.x = car.targetX;
             car.targetX = null;
+            if (car.status === "YIELDING") {
+              col.transitionState(car, "CRUISING", CAR_TRANSITIONS);
+            }
           } else {
             car.x += Math.sign(diff) * Math.min(Math.abs(diff), 155 * dt);
           }
@@ -235,18 +298,24 @@
           car.flashTimer = Math.max(0, car.flashTimer - dt);
         }
 
-        // Collision check (forgiving inset hitbox)
-        if (this.rectOverlap(player, car, 5)) {
-          car.nearMissAwarded = true;
-          if (typeof cb.onTrafficHit === "function") {
-            cb.onTrafficHit(car);
-          }
-        } else if (!car.nearMissAwarded && car.y > player.y + 6) {
-          // Near-miss bonus when squeezing closely past a traffic car
-          const horizGap = Math.abs(player.x - car.x) - (player.width + car.width) / 2;
-          const vertGap = Math.abs(player.y - car.y) - (player.height + car.height) / 2;
-          if (horizGap >= -4 && horizGap <= nearMargin && vertGap <= 18) {
+        const carBox = col.getSpriteBox(car, 3, 3);
+        const separation = col.computeSeparation(playerBox, carBox);
+
+        if (separation) {
+          if (car.status !== "COLLIDED") {
+            col.transitionState(car, "COLLIDED", CAR_TRANSITIONS);
             car.nearMissAwarded = true;
+            if (typeof cb.onTrafficHit === "function") {
+              cb.onTrafficHit(car, separation);
+            }
+          }
+        } else if (!car.nearMissAwarded && car.y > player.y + 6 && car.status !== "COLLIDED") {
+          // Near-miss bonus when squeezing tightly past a traffic car
+          const horizGap = Math.max(carBox.left - playerBox.right, playerBox.left - carBox.right);
+          const vertGap = Math.max(carBox.top - playerBox.bottom, playerBox.top - carBox.bottom);
+          if (horizGap >= -2 && horizGap <= nearMargin && vertGap <= 18) {
+            car.nearMissAwarded = true;
+            col.transitionState(car, "PASSED", CAR_TRANSITIONS);
             if (typeof cb.onNearMiss === "function") {
               cb.onNearMiss(car);
             }
@@ -254,43 +323,57 @@
         }
       }
 
+      // Prevent traffic-to-traffic stacking after yields
+      col.resolveTrafficSpacing(this.traffic, 10);
+
       this.traffic = this.traffic.filter((c) => c.y < this.bounds.canvasHeight + 90);
     }
 
     _updateItems(dt, worldSpeed, player, cb) {
+      const col = TaxiRush.Collision;
+      const playerBox = col.getSpriteBox(player, 2, 2);
+
       for (const item of this.items) {
-        if (item.kicked) {
+        if (!item.status) {
+          item.status = item.collected ? "COLLECTED" : item.triggered ? "TRIGGERED" : item.hit ? "HIT" : item.kicked ? "KICKED" : "ACTIVE";
+        }
+
+        if (item.status === "KICKED" || item.kicked) {
           item.x += (item.vx || 0) * dt;
           item.y += (item.vy || 0) * dt + worldSpeed * 0.35 * dt;
           item.vy = (item.vy || 0) + 280 * dt;
+          item.spin = (item.spin || 0) + (item.vx >= 0 ? 11 : -11) * dt;
           continue;
         }
 
         item.y += worldSpeed * dt;
 
-        if (item.collected || item.triggered || item.hit) continue;
+        // Single-trigger validation: only ACTIVE items can interact
+        if (item.status !== "ACTIVE") continue;
 
-        if (this.rectOverlap(player, item, 2)) {
+        const itemBox = col.getSpriteBox(item, 1, 1);
+        const separation = col.computeSeparation(playerBox, itemBox);
+        if (separation) {
           if (typeof cb.onItemHit === "function") {
-            cb.onItemHit(item);
+            cb.onItemHit(item, separation);
           }
         }
       }
 
       this.items = this.items.filter(
-        (i) => !i.collected && i.y < this.bounds.canvasHeight + 80
+        (i) => i.status !== "COLLECTED" && !i.collected && i.y < this.bounds.canvasHeight + 80
       );
     }
 
     hitTest(x, y) {
+      const col = TaxiRush.Collision;
+
       for (let i = this.items.length - 1; i >= 0; i--) {
         const item = this.items[i];
-        if (item.collected || item.hit || item.triggered || item.kicked) continue;
+        const status = item.status || (item.collected || item.hit || item.triggered || item.kicked ? "DONE" : "ACTIVE");
+        if (status !== "ACTIVE") continue;
         const pad = item.type === "coin" ? 16 : 12;
-        if (
-          Math.abs(x - item.x) <= item.width / 2 + pad &&
-          Math.abs(y - item.y) <= item.height / 2 + pad
-        ) {
+        if (col.pointInBox(x, y, col.getSpriteBox(item, 0, 0), pad)) {
           const meta = {
             coin: { color: "#facc15", label: "COIN" },
             fuel: { color: "#4ade80", label: "+5s REPAIR" },
@@ -314,10 +397,8 @@
 
       for (let i = this.traffic.length - 1; i >= 0; i--) {
         const car = this.traffic[i];
-        if (
-          Math.abs(x - car.x) <= car.width / 2 + 10 &&
-          Math.abs(y - car.y) <= car.height / 2 + 10
-        ) {
+        if (car.status === "COLLIDED" || car.status === "PASSED") continue;
+        if (col.pointInBox(x, y, col.getSpriteBox(car, 0, 0), 10)) {
           return {
             kind: "car",
             ref: car,
@@ -332,15 +413,6 @@
       }
 
       return null;
-    }
-
-    rectOverlap(a, b, inset) {
-      const pad = inset || 0;
-      const aw = a.width / 2 - pad;
-      const ah = a.height / 2 - pad;
-      const bw = b.width / 2 - pad;
-      const bh = b.height / 2 - pad;
-      return Math.abs(a.x - b.x) < aw + bw && Math.abs(a.y - b.y) < ah + bh;
     }
   }
 

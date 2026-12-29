@@ -41,6 +41,21 @@
       this.laneSnapX = null;
       this.waypointPulse = 0;
       this.propSeed = 0;
+
+      // Audited gameplay state counters (reset per level)
+      this.stateStats = this._createEmptyStats();
+    }
+
+    _createEmptyStats() {
+      return {
+        collisions: 0,
+        nearMisses: 0,
+        pickups: 0,
+        deliveries: 0,
+        kicks: 0,
+        itemsCollected: 0,
+        blockedActions: 0,
+      };
     }
 
     // Read-through getters/setters keep Renderer & external callers super clean
@@ -112,6 +127,7 @@
       this.hoveredObject = null;
       this.laneSnapX = null;
       this.waypointPulse = 0;
+      this.stateStats = this._createEmptyStats();
 
       const startX = engine ? engine.player.x : this.bounds.left + this.bounds.width / 2;
       this.taxi.reset(startX);
@@ -150,20 +166,23 @@
 
       // Traffic, near-misses, collectibles & road hazards
       this.trafficMgr.update(dt, worldSpeed, engine.player, {
-        onTrafficHit: (car) => this._handleTrafficHit(car, engine),
+        onTrafficHit: (car, separation) => this._handleTrafficHit(car, separation, engine),
         onNearMiss: (car) => this._handleNearMiss(car, engine),
-        onItemHit: (item) => this._handleItemHit(item, engine),
+        onItemHit: (item, separation) => this._handleItemHit(item, separation, engine),
       });
 
       // Pickup, delivery & per-fare deadlines
       this.fares.update(dt, worldSpeed, engine.player, this.bounds, {
         onPickup: (info) => {
+          this.stateStats.pickups += 1;
           engine.score += info.points;
           const tag = info.archetype.id === "STANDARD" ? "PICKUP!" : `${info.archetype.label}!`;
           this._spawnPopup(engine.player.x, engine.player.y - 36, `${tag} +${info.points}`, info.archetype.color);
           this._spawnBurst(engine.player.x, engine.player.y, info.archetype.color, 14);
+          this._syncHudNow(engine);
         },
         onDropoff: (info) => {
+          this.stateStats.deliveries += 1;
           engine.faresCompleted += 1;
           engine.score += info.points;
           engine.timeRemaining = Math.min(this.level.timeLimit + 20, engine.timeRemaining + info.timeBonus);
@@ -175,6 +194,7 @@
             "#4ade80"
           );
           this._spawnBurst(engine.player.x, engine.player.y, "#4ade80", info.fast ? 24 : 16);
+          this._syncHudNow(engine);
 
           if (engine.faresCompleted >= this.level.targetFares) {
             this.fares.activeBay = null;
@@ -183,11 +203,13 @@
         },
         onPickupExpired: () => {
           this._spawnPopup(this.bounds.left + this.bounds.width / 2, 120, "FARE MISSED!", "#fb923c");
+          this._syncHudNow(engine);
         },
         onDeliveryExpired: () => {
           engine.timeRemaining = Math.max(0, engine.timeRemaining - 3);
           this._triggerShake(4, 0.2);
           this._spawnPopup(engine.player.x, engine.player.y - 38, "LATE! -3s", "#f87171");
+          this._syncHudNow(engine);
         },
       });
 
@@ -216,16 +238,24 @@
       this.fares.updateAmbient(dt, speed);
     }
 
-    _handleTrafficHit(car, engine) {
+    _syncHudNow(engine) {
+      if (engine && typeof engine._emitHudUpdate === "function") {
+        engine._emitHudUpdate(true);
+      }
+    }
+
+    _handleTrafficHit(car, separation, engine) {
       const p = engine.player;
       const pushDir = p.x >= car.x ? 1 : -1;
-      const res = this.taxi.applyCollisionDamage(1, pushDir, p, this.bounds);
+      const res = this.taxi.applyCollisionDamage(1, pushDir, p, this.bounds, separation);
       if (!res.damaged) return;
 
+      this.stateStats.collisions += 1;
       this._triggerShake(6.5, 0.28);
       engine.timeRemaining = Math.max(0, engine.timeRemaining - 2);
       this._spawnPopup(p.x, p.y - 34, "CRASH! -1 HP  -2s", "#f87171");
       this._spawnBurst((p.x + car.x) / 2, (p.y + car.y) / 2, "#f87171", 14);
+      this._syncHudNow(engine);
 
       if (res.destroyed) {
         engine.triggerGameOver("Taxi disabled! Too many traffic collisions.");
@@ -233,23 +263,28 @@
     }
 
     _handleNearMiss(car, engine) {
+      this.stateStats.nearMisses += 1;
       const pts = Math.round(TaxiRush.CONFIG.PLAYER.NEAR_MISS_SCORE * this.level.scoreMultiplier);
       engine.score += pts;
       this._spawnPopup((engine.player.x + car.x) / 2, engine.player.y - 18, `NEAR MISS! +${pts}`, "#38bdf8");
       this._spawnBurst((engine.player.x + car.x) / 2, engine.player.y, "#38bdf8", 7);
+      this._syncHudNow(engine);
     }
 
-    _handleItemHit(item, engine) {
+    _handleItemHit(item, separation, engine) {
       const p = engine.player;
 
       if (item.type === "coin") {
-        item.collected = true;
+        if (!this.trafficMgr.transitionItem(item, "COLLECTED")) return;
+        this.stateStats.itemsCollected += 1;
         const pts = Math.round(25 * this.level.scoreMultiplier);
         engine.score += pts;
         this._spawnPopup(item.x, item.y - 12, `+${pts}`, "#facc15");
         this._spawnBurst(item.x, item.y, "#fde047", 8);
+        this._syncHudNow(engine);
       } else if (item.type === "fuel") {
-        item.collected = true;
+        if (!this.trafficMgr.transitionItem(item, "COLLECTED")) return;
+        this.stateStats.itemsCollected += 1;
         engine.timeRemaining += 5;
         const repaired = this.taxi.repair(1);
         this._spawnPopup(
@@ -259,29 +294,32 @@
           "#4ade80"
         );
         this._spawnBurst(item.x, item.y, "#4ade80", 12);
+        this._syncHudNow(engine);
       } else if (item.type === "boost") {
-        item.triggered = true;
+        if (!this.trafficMgr.transitionItem(item, "TRIGGERED")) return;
         this.taxi.applyBoost(2.0);
         this._spawnPopup(p.x, p.y - 30, "BOOST!", "#38bdf8");
         this._spawnBurst(item.x, item.y, "#38bdf8", 14);
       } else if (item.type === "oil") {
-        item.triggered = true;
+        if (!this.trafficMgr.transitionItem(item, "TRIGGERED")) return;
         this.taxi.applyOilSlip();
         this._spawnPopup(item.x, item.y - 20, "OIL SLICK!", "#c084fc");
         this._spawnBurst(item.x, item.y, "#a855f7", 10);
       } else if (item.type === "cone") {
-        item.hit = true;
+        if (!this.trafficMgr.transitionItem(item, "HIT")) return;
         this.taxi.applySlow(0.7);
         this._triggerShake(3, 0.18);
         this._spawnPopup(item.x, item.y - 18, "SLOW!", "#fb923c");
         this._spawnBurst(item.x, item.y, "#f97316", 10);
       } else if (item.type === "barrier") {
-        item.hit = true;
+        if (!this.trafficMgr.transitionItem(item, "HIT")) return;
         const pushDir = p.x >= item.x ? 1 : -1;
-        const res = this.taxi.applyCollisionDamage(1, pushDir, p, this.bounds);
+        const res = this.taxi.applyCollisionDamage(1, pushDir, p, this.bounds, separation);
+        if (res.damaged) this.stateStats.collisions += 1;
         this._triggerShake(6, 0.25);
         this._spawnPopup(item.x, item.y - 20, "BARRIER! -1 HP", "#f87171");
         this._spawnBurst(item.x, item.y, "#facc15", 14);
+        this._syncHudNow(engine);
         if (res.destroyed) {
           engine.triggerGameOver("Taxi disabled by a construction barrier!");
         }
@@ -370,14 +408,18 @@
           if (item.type === "cone") {
             const dist = Math.hypot(item.x - engine.player.x, item.y - engine.player.y);
             if (dist <= TaxiRush.CONFIG.PLAYER.CONE_KICK_RANGE) {
-              item.kicked = true;
+              if (!this.trafficMgr.transitionItem(item, "KICKED")) return;
+              this.stateStats.kicks += 1;
               item.vx = item.x >= engine.player.x ? 260 : -260;
               item.vy = -120;
+              item.spin = 0;
               engine.score += Math.round(10 * this.level.scoreMultiplier);
               this._spawnPopup(item.x, item.y - 16, "KICK! +10", "#fb923c");
               this._spawnBurst(item.x, item.y, "#f97316", 10);
+              this._syncHudNow(engine);
               return;
             }
+            this.stateStats.blockedActions += 1;
           }
 
           // Distant cone, barrier, or oil slick -> steer to safe adjacent lane
@@ -396,9 +438,14 @@
         }
 
         if (hit.kind === "car") {
-          this.trafficMgr.nudgeCar(hit.ref);
-          this._spawnPopup(hit.ref.x, hit.ref.y - 30, "YIELD!", "#fca5a5");
-          this._spawnBurst(hit.ref.x, hit.ref.y, "#fde047", 6);
+          const outcome = this.trafficMgr.nudgeCar(hit.ref);
+          if (outcome.yielded) {
+            this._spawnPopup(hit.ref.x, hit.ref.y - 30, "YIELD!", "#fca5a5");
+            this._spawnBurst(hit.ref.x, hit.ref.y, "#fde047", 6);
+          } else if (outcome.blocked) {
+            this.stateStats.blockedActions += 1;
+            this._spawnPopup(hit.ref.x, hit.ref.y - 30, "BLOCKED", "#cbd5e1");
+          }
           this.hornWaves.push({
             x: engine.player.x,
             y: engine.player.y,
@@ -441,10 +488,15 @@
       let yielded = 0;
       for (const car of this.trafficMgr.traffic) {
         if (Math.hypot(car.x - p.x, car.y - p.y) <= cfg.HORN_RADIUS + 35) {
-          this.trafficMgr.nudgeCar(car);
-          if (yielded === 0) this._spawnPopup(car.x, car.y - 30, "YIELD!", "#fca5a5");
-          this._spawnBurst(car.x, car.y, "#fde047", 5);
-          yielded += 1;
+          const outcome = this.trafficMgr.nudgeCar(car);
+          if (outcome.yielded) {
+            if (yielded === 0) this._spawnPopup(car.x, car.y - 30, "YIELD!", "#fca5a5");
+            this._spawnBurst(car.x, car.y, "#fde047", 5);
+            yielded += 1;
+          } else if (outcome.blocked) {
+            this.stateStats.blockedActions += 1;
+            this._spawnPopup(car.x, car.y - 30, "BLOCKED", "#cbd5e1");
+          }
         }
       }
 
@@ -491,11 +543,13 @@
       if (!this.lockedTarget) return;
       if (this.lockedTarget.kind === "item") {
         const it = this.lockedTarget.ref;
-        if (!it || it.collected || it.hit || it.triggered || it.kicked || it.y > this.bounds.canvasHeight + 40) {
+        const status = it ? (it.status || (it.collected || it.hit || it.triggered || it.kicked ? "DONE" : "ACTIVE")) : "DONE";
+        if (!it || status !== "ACTIVE" || it.y > this.bounds.canvasHeight + 40) {
           this.lockedTarget = null;
         }
       } else if (this.lockedTarget.kind === "bay") {
-        if (!this.fares.activeBay || this.fares.activeBay !== this.lockedTarget.ref || this.fares.activeBay.triggered) {
+        const b = this.fares.activeBay;
+        if (!b || b !== this.lockedTarget.ref || b.triggered || b.status === "COMPLETED" || b.status === "EXPIRED") {
           this.lockedTarget = null;
         }
       } else if (this.lockedTarget.kind === "point") {

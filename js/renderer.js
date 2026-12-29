@@ -371,12 +371,18 @@
         }
       }
 
-      // Label inside road bay
+      // Label inside road bay (reflects live ENGAGED / DOCKING state)
+      const isEngaged = bay.status === "ENGAGED";
       ctx.fillStyle = urgent ? "#fca5a5" : mainColor;
       ctx.font = "900 10px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(isPickup ? (arch.id === "STANDARD" ? "PICKUP" : arch.label) : "DROP", padX + roadPadW / 2, y + bh / 2 - 6);
+      const bayText = isEngaged
+        ? "DOCKING"
+        : isPickup
+          ? (arch.id === "STANDARD" ? "PICKUP" : arch.label)
+          : "DROP";
+      ctx.fillText(bayText, padX + roadPadW / 2, y + bh / 2 - 6);
 
       // Compact deadline bar inside the bay
       const barW = roadPadW - 14;
@@ -472,22 +478,26 @@
         if (item.type !== "boost") continue;
         const x = Math.floor(item.x - item.width / 2);
         const y = Math.floor(item.y - item.height / 2);
+        const spent = item.status === "TRIGGERED" || item.triggered;
 
+        ctx.save();
+        if (spent) ctx.globalAlpha = 0.42;
         ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
         ctx.fillRect(x, y, item.width, item.height);
-        ctx.strokeStyle = "#38bdf8";
+        ctx.strokeStyle = spent ? "#64748b" : "#38bdf8";
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 1, y + 1, item.width - 2, item.height - 2);
 
         // 3 animated upward chevron arrows
         for (let i = 0; i < 3; i++) {
-          const lit = (2 - i) === phase;
-          ctx.fillStyle = lit ? "#fef08a" : "#38bdf8";
+          const lit = !spent && (2 - i) === phase;
+          ctx.fillStyle = spent ? "#475569" : (lit ? "#fef08a" : "#38bdf8");
           const cy = y + 10 + i * 13;
           ctx.fillRect(x + 7, cy + 4, 6, 4);
           ctx.fillRect(x + 12, cy, 10, 4);
           ctx.fillRect(x + 21, cy + 4, 6, 4);
         }
+        ctx.restore();
       }
     }
 
@@ -496,6 +506,9 @@
         if (item.type !== "oil") continue;
         const cx = Math.floor(item.x);
         const cy = Math.floor(item.y);
+        const spent = item.status === "TRIGGERED" || item.triggered;
+        ctx.save();
+        if (spent) ctx.globalAlpha = 0.48;
         // Glossy pixel puddle silhouette
         ctx.fillStyle = "#09090b";
         ctx.fillRect(cx - 18, cy - 8, 36, 16);
@@ -508,6 +521,7 @@
         ctx.fillRect(cx + 4, cy + 2, 10, 4);
         ctx.fillStyle = shimmer ? "rgba(56, 189, 248, 0.65)" : "rgba(244, 114, 182, 0.65)";
         ctx.fillRect(cx - 2, cy - 1, 8, 4);
+        ctx.restore();
       }
     }
 
@@ -516,7 +530,7 @@
       const coinFrame = s.coinFrames[Math.floor(time * 8) % s.coinFrames.length];
 
       for (const item of items) {
-        if (item.collected || item.hit || item.type === "boost" || item.type === "oil") continue;
+        if (item.status === "COLLECTED" || item.collected || item.type === "boost" || item.type === "oil") continue;
         const cx = Math.floor(item.x);
         const cy = Math.floor(item.y);
 
@@ -531,13 +545,31 @@
           ctx.fillRect(cx - 15, cy - 17 + bob, 30, 34);
           ctx.drawImage(s.fuel, cx - Math.floor(s.fuel.width / 2), cy - Math.floor(s.fuel.height / 2) + bob);
         } else if (item.type === "cone") {
-          ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.fillRect(cx - 10, cy + 8, 20, 4);
-          ctx.drawImage(s.cone, cx - Math.floor(s.cone.width / 2), cy - Math.floor(s.cone.height / 2));
+          ctx.save();
+          if (item.status === "KICKED" || item.kicked) {
+            ctx.translate(cx, cy);
+            ctx.rotate(item.spin || 0);
+            ctx.drawImage(s.cone, -Math.floor(s.cone.width / 2), -Math.floor(s.cone.height / 2));
+          } else {
+            if (item.status === "HIT" || item.hit) ctx.globalAlpha = 0.45;
+            ctx.fillStyle = "rgba(0,0,0,0.35)";
+            ctx.fillRect(cx - 10, cy + 8, 20, 4);
+            ctx.drawImage(s.cone, cx - Math.floor(s.cone.width / 2), cy - Math.floor(s.cone.height / 2));
+          }
+          ctx.restore();
         } else if (item.type === "barrier") {
-          ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.fillRect(cx - 22, cy + 8, 44, 5);
-          ctx.drawImage(s.barrier, cx - Math.floor(s.barrier.width / 2), cy - Math.floor(s.barrier.height / 2));
+          ctx.save();
+          if (item.status === "HIT" || item.hit) {
+            ctx.globalAlpha = 0.52;
+            ctx.translate(cx, cy);
+            ctx.rotate(0.18);
+            ctx.drawImage(s.barrier, -Math.floor(s.barrier.width / 2), -Math.floor(s.barrier.height / 2));
+          } else {
+            ctx.fillStyle = "rgba(0,0,0,0.35)";
+            ctx.fillRect(cx - 22, cy + 8, 44, 5);
+            ctx.drawImage(s.barrier, cx - Math.floor(s.barrier.width / 2), cy - Math.floor(s.barrier.height / 2));
+          }
+          ctx.restore();
         }
       }
     }
@@ -566,7 +598,17 @@
 
         ctx.drawImage(sprite, cx - hw, cy - hh);
 
-        // Flashing hazard lights when yielding after horn/click
+        // Flashing hazard lights / state border on traffic vehicles
+        if (car.status === "COLLIDED") {
+          ctx.strokeStyle = "rgba(248, 113, 113, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cx - hw - 1, cy - hh - 1, sprite.width + 2, sprite.height + 2);
+        } else if (car.status === "YIELDING") {
+          ctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cx - hw - 1, cy - hh - 1, sprite.width + 2, sprite.height + 2);
+        }
+
         if (car.flashTimer > 0 && Math.floor(car.flashTimer * 16) % 2 === 0) {
           ctx.fillStyle = "#facc15";
           ctx.fillRect(cx - hw, cy - hh + 2, 6, 6);
@@ -936,7 +978,7 @@
       ctx.fillText(`${speedKmh} KM/H`, x + w - 8, y + 6);
       ctx.textAlign = "left";
 
-      // Integrity / hull pips
+      // Integrity / hull pips + live taxi state tag
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "700 9px Consolas, monospace";
       ctx.fillText("HULL", x + 8, y + 22);
@@ -946,6 +988,21 @@
           ? (integrity === 1 ? "#ef4444" : integrity === 2 ? "#facc15" : "#4ade80")
           : "#1e293b";
         ctx.fillRect(px, y + 22, 13, 8);
+      }
+
+      if (taxi) {
+        const st = taxi.getStatusLabel();
+        ctx.textAlign = "right";
+        ctx.fillStyle =
+          taxi.status === "DAMAGED" || taxi.status === "DISABLED"
+            ? "#f87171"
+            : taxi.status === "SLIPPING"
+              ? "#c084fc"
+              : taxi.isBoosted()
+                ? "#38bdf8"
+                : "#4ade80";
+        ctx.fillText(st, x + w - 8, y + 22);
+        ctx.textAlign = "left";
       }
 
       // Horn bar
@@ -969,15 +1026,49 @@
 
     _drawDebugPanel(ctx, snapshot, layout) {
       const w = snapshot.world;
+      const col = TaxiRush.Collision;
+
+      // Draw exact sprite collision hitboxes across the canvas when Debug is active
+      if (col && w) {
+        ctx.save();
+        ctx.lineWidth = 1.5;
+
+        const drawBox = (box, color) => {
+          ctx.strokeStyle = color;
+          ctx.strokeRect(box.left + 0.5, box.top + 0.5, box.w - 1, box.h - 1);
+        };
+
+        drawBox(col.getSpriteBox(snapshot.player, 2, 2), "#facc15");
+
+        if (w.fares && w.fares.activeBay) {
+          drawBox(w.fares.getBayBox(w.fares.activeBay, layout), "#22d3ee");
+        }
+
+        for (const car of w.traffic) {
+          drawBox(col.getSpriteBox(car, 3, 3), car.status === "COLLIDED" ? "#ef4444" : "#fb7185");
+        }
+
+        for (const item of w.items) {
+          if (item.status !== "ACTIVE") continue;
+          const color =
+            item.type === "coin" || item.type === "fuel" ? "#4ade80"
+              : item.type === "oil" ? "#c084fc"
+                : item.type === "boost" ? "#38bdf8"
+                  : "#fb923c";
+          drawBox(col.getSpriteBox(item, 1, 1), color);
+        }
+        ctx.restore();
+      }
+
+      const st = w && w.stateStats ? w.stateStats : null;
       const lines = [
         `CANVAS  ${this.logicalWidth}x${this.logicalHeight} (dpr ${this.dpr.toFixed(1)})`,
         `STATE   ${snapshot.state}  LVL ${snapshot.level.id}`,
         `FPS     ${snapshot.fps.toFixed(0)}  dt ${(snapshot.lastDt * 1000).toFixed(1)}ms`,
-        `TICKS   ${snapshot.fixedTicks}  FRAMES ${snapshot.frameCount}`,
-        `ROAD    [${layout.left.toFixed(0)}..${layout.right.toFixed(0)}] lane ${layout.laneWidth.toFixed(0)}`,
-        `TAXI    (${snapshot.player.x.toFixed(0)}, ${snapshot.player.y.toFixed(0)})`,
+        `TAXI    ${w && w.taxi ? w.taxi.status : "-"}  hp ${w && w.taxi ? w.taxi.integrity : "-"}`,
         w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  fx ${w.particles.length}` : "WORLD   none",
-        w ? `OBJECT  ${w.hasPassenger ? "DROPOFF" : "PICKUP"}  boost ${w.boostTimer.toFixed(1)}s` : "",
+        st ? `STATS   hit ${st.collisions}  miss ${st.nearMisses}  kick ${st.kicks}  blk ${st.blockedActions}` : "",
+        w && w.fares ? `FARES   ${w.fares.activeBay ? w.fares.activeBay.status : "NONE"}  onTime ${w.fares.onTimeDeliveries}  late ${w.fares.missedFares}` : "",
       ].filter(Boolean);
 
       const panelX = 12;

@@ -160,7 +160,7 @@
     ui.levelPicker.style.display = state === STATES.TITLE ? "grid" : "none";
 
     if (state === STATES.TITLE) {
-      ui.overlayEyebrow.textContent = "Phase 4 · Core Taxi Mechanics";
+      ui.overlayEyebrow.textContent = "Phase 5 · Collision & State Validation";
       ui.overlayTitle.textContent = "Taxi Rush";
       ui.overlayMessage.textContent = `Level ${level.id}: ${level.name} — ${level.subtitle}`;
       addActionButton(ui.overlayActions, `Start Level ${level.id}`, "btn btn-primary", () => {
