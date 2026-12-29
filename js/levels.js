@@ -59,6 +59,9 @@
       oilChance: 0.2,
       intersectionEnabled: true,
       intersectionCycle: 11,
+      advancedHazards: true,
+      hazardWarningLead: 1.15,
+      hazardGrace: true,
       palette: {
         shoulder: "#3b2f24",
         curbA: "#fde68a",

@@ -57,6 +57,7 @@
         itemsCollected: 0,
         blockedActions: 0,
         redLightViolations: 0,
+        amberSlowdowns: 0,
       };
     }
 
@@ -66,6 +67,8 @@
 
     get items() { return this.trafficMgr.items; }
     set items(val) { this.trafficMgr.items = val; }
+
+    get pendingHazards() { return this.trafficMgr.pendingHazards; }
 
     get activeBay() { return this.fares.activeBay; }
     set activeBay(val) { this.fares.activeBay = val; }
@@ -176,6 +179,18 @@
         onTrafficHit: (car, separation) => this._handleTrafficHit(car, separation, engine),
         onNearMiss: (car) => this._handleNearMiss(car, engine),
         onItemHit: (item, separation) => this._handleItemHit(item, separation, engine),
+        onHazardWarning: (warning) => {
+          const label = warning.type === "barrier"
+            ? "ROAD CLOSURE AHEAD"
+            : warning.type === "oil"
+              ? "OIL PATCH AHEAD"
+              : "CONES AHEAD";
+          this._spawnPopup(warning.x, 94, label, warning.type === "oil" ? "#c084fc" : "#fb923c");
+          this._syncHudNow(engine);
+        },
+        onHazardSpawn: (warning) => {
+          this._spawnPopup(warning.x, 78, "SWITCH LANE!", "#facc15");
+        },
       });
 
       // Pickup, delivery & per-fare deadlines
@@ -275,8 +290,8 @@
       if (isTraining) {
         this._spawnPopup(p.x, p.y - 34, "WATCH OUT!", "#facc15");
       } else {
-        engine.timeRemaining = Math.max(0, engine.timeRemaining - 2);
-        this._spawnPopup(p.x, p.y - 34, "CRASH! -1 HP  -2s", "#f87171");
+        const fairNotice = this.level && this.level.hazardGrace ? "CRASH! -1 HP · 1s GRACE" : "CRASH! -1 HP";
+        this._spawnPopup(p.x, p.y - 34, fairNotice, "#f87171");
       }
       this._spawnBurst((p.x + car.x) / 2, (p.y + car.y) / 2, isTraining ? "#facc15" : "#f87171", 12);
       this._syncHudNow(engine);
@@ -591,7 +606,7 @@
     _seedEnvironment() {
       const h = this.bounds.canvasHeight;
       for (let y = 80; y < h + 160; y += 220) {
-        this.crosswalks.push({ y, violated: false });
+        this.crosswalks.push({ y, violated: false, ambered: false });
       }
       for (let y = -60; y < h + 80; y += 92) {
         this._pushPropRow(y);
@@ -659,7 +674,7 @@
       for (const cw of this.crosswalks) cw.y += speed * dt;
       this.crosswalks = this.crosswalks.filter((cw) => cw.y < h + 60);
       const topY = this.crosswalks.reduce((min, cw) => Math.min(min, cw.y), h);
-      if (topY > 170) this.crosswalks.push({ y: -50, violated: false });
+      if (topY > 170) this.crosswalks.push({ y: -50, violated: false, ambered: false });
     }
 
     getIntersectionPhase() {
@@ -679,11 +694,9 @@
       const cycle = this.level.intersectionCycle || 11;
       const phaseTime = this.elapsed % cycle;
       this.intersectionPhase = phaseTime < 5.5 ? "GREEN" : phaseTime < 6.7 ? "AMBER" : "RED";
-      if (this.intersectionPhase !== "RED") return;
 
       const playerBox = TaxiRush.Collision.getSpriteBox(engine.player, 2, 2);
       for (const cw of this.crosswalks) {
-        if (cw.violated) continue;
         const stopTop = cw.y - 8;
         const stopBottom = cw.y + 32;
         const inIntersection =
@@ -691,7 +704,12 @@
           playerBox.left < this.bounds.right &&
           playerBox.bottom > stopTop &&
           playerBox.top < stopBottom;
-        if (inIntersection) {
+        if (this.intersectionPhase === "AMBER" && inIntersection && !cw.ambered) {
+          cw.ambered = true;
+          this.stateStats.amberSlowdowns += 1;
+          this.taxi.applySlow(0.45);
+          this._spawnPopup(engine.player.x, engine.player.y - 38, "AMBER · SLOW", "#facc15");
+        } else if (this.intersectionPhase === "RED" && inIntersection && !cw.violated) {
           cw.violated = true;
           this.stateStats.redLightViolations += 1;
           engine.score = Math.max(0, engine.score - 50);

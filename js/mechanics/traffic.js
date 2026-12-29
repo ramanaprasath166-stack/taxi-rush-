@@ -32,6 +32,7 @@
       this.trafficTimer = 0.6;
       this.itemTimer = 1.0;
       this.hazardTimer = 2.0;
+      this.pendingHazards = [];
     }
 
     reset(level, bounds) {
@@ -42,6 +43,7 @@
       this.trafficTimer = 0.55;
       this.itemTimer = 0.9;
       this.hazardTimer = 2.0;
+      this.pendingHazards = [];
 
       // Seed welcoming starter coins and boost pad
       if (level.isTraining) {
@@ -61,6 +63,11 @@
           { type: "coin", status: "ACTIVE", x: cx, y: 250, width: 20, height: 20, collected: false },
           { type: "boost", status: "ACTIVE", x: this.getLaneCenter(0), y: 140, width: 34, height: 48, triggered: false }
         );
+        if (level.id === 2) {
+          this.items.push(
+            { type: "fuel", status: "ACTIVE", x: this.getLaneCenter(level.lanes - 1), y: 330, width: 24, height: 28, collected: false }
+          );
+        }
       }
     }
 
@@ -218,7 +225,29 @@
         return;
       }
 
+      let hazardType;
       if (roll < oilChance) {
+        hazardType = "oil";
+      } else if (roll < oilChance + barrierChance) {
+        hazardType = "barrier";
+      } else {
+        hazardType = "cone";
+      }
+
+      if (this.level.advancedHazards) {
+        const warningLead = this.level.hazardWarningLead || 1.15;
+        this.pendingHazards.push({
+          lane,
+          x: cx,
+          y: 68,
+          type: hazardType,
+          timer: warningLead,
+          warned: false,
+        });
+        return;
+      }
+
+      if (hazardType === "oil") {
         this.items.push({
           type: "oil",
           status: "ACTIVE",
@@ -228,7 +257,7 @@
           height: 28,
           triggered: false,
         });
-      } else if (roll < oilChance + barrierChance) {
+      } else if (hazardType === "barrier") {
         this.items.push({
           type: "barrier",
           status: "ACTIVE",
@@ -249,6 +278,58 @@
           hit: false,
         });
       }
+    }
+
+    _updatePendingHazards(dt, worldSpeed, callbacks) {
+      const cb = callbacks || {};
+      for (const warning of this.pendingHazards) {
+        if (!warning.warned) {
+          warning.warned = true;
+          if (typeof cb.onHazardWarning === "function") {
+            cb.onHazardWarning(warning);
+          }
+        }
+        warning.timer = Math.max(0, warning.timer - dt);
+        if (warning.timer <= 0) {
+          const cx = warning.x;
+          if (warning.type === "oil") {
+            this.items.push({
+              type: "oil",
+              status: "ACTIVE",
+              x: cx,
+              y: -45,
+              width: 44,
+              height: 28,
+              triggered: false,
+            });
+          } else if (warning.type === "barrier") {
+            this.items.push({
+              type: "barrier",
+              status: "ACTIVE",
+              x: cx,
+              y: -45,
+              width: 44,
+              height: 20,
+              hit: false,
+            });
+          } else {
+            this.items.push({
+              type: "cone",
+              status: "ACTIVE",
+              x: cx + (Math.random() - 0.5) * 24,
+              y: -45,
+              width: 20,
+              height: 20,
+              hit: false,
+            });
+          }
+          if (typeof cb.onHazardSpawn === "function") {
+            cb.onHazardSpawn(warning);
+          }
+          warning.done = true;
+        }
+      }
+      this.pendingHazards = this.pendingHazards.filter((warning) => !warning.done);
     }
 
     /**
@@ -296,6 +377,7 @@
     update(dt, worldSpeed, player, callbacks) {
       const cb = callbacks || {};
       this.updateSpawners(dt);
+      this._updatePendingHazards(dt, worldSpeed, cb);
       this._updateTraffic(dt, worldSpeed, player, cb);
       this._updateItems(dt, worldSpeed, player, cb);
     }

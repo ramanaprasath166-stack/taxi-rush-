@@ -79,6 +79,7 @@
 
       // 7. Interactive road collectibles & hazards (coins, fuel, cones, barriers)
       if (world) {
+        this._drawHazardWarnings(ctx, world.pendingHazards, time);
         this._drawItems(ctx, world.items, time);
       }
 
@@ -552,6 +553,37 @@
       }
     }
 
+    _drawHazardWarnings(ctx, warnings, time) {
+      if (!warnings) return;
+      for (const warning of warnings) {
+        if (warning.done) continue;
+        const pulse = 0.6 + (Math.sin(time * 10) + 1) * 0.2;
+        const cx = Math.floor(warning.x);
+        const cy = Math.floor(warning.y);
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = "rgba(11, 15, 23, 0.92)";
+        ctx.fillRect(cx - 28, cy - 18, 56, 36);
+        ctx.strokeStyle = warning.type === "oil" ? "#c084fc" : "#fb923c";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cx - 27, cy - 17, 54, 34);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 12);
+        ctx.lineTo(cx + 12, cy + 10);
+        ctx.lineTo(cx - 12, cy + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "900 13px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("!", cx, cy + 2);
+        ctx.textAlign = "left";
+        ctx.restore();
+      }
+    }
+
     _drawItems(ctx, items, time) {
       const s = this.sprites;
       const coinFrame = s.coinFrames[Math.floor(time * 8) % s.coinFrames.length];
@@ -843,8 +875,8 @@
       ctx.fillText("NEW MECHANIC · TRAFFIC LIGHTS", 24, 21);
       ctx.fillStyle = "#f8fafc";
       ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("STOP ON RED. AMBER: SLOW.", 24, 36);
-      ctx.fillText("GREEN: FOLLOW THE ROUTE.", 24, 50);
+      ctx.fillText("STOP ON RED · AMBER SLOWS", 24, 36);
+      ctx.fillText("WATCH ORANGE WARNINGS · CHANGE LANES", 24, 50);
       ctx.restore();
     }
 
@@ -1250,7 +1282,7 @@
         `STATE   ${snapshot.state}  LVL ${snapshot.level.id}`,
         `FPS     ${snapshot.fps.toFixed(0)}  dt ${(snapshot.lastDt * 1000).toFixed(1)}ms`,
         `TAXI    ${w && w.taxi ? w.taxi.status : "-"}  hp ${w && w.taxi ? w.taxi.integrity : "-"}`,
-        w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  fx ${w.particles.length}` : "WORLD   none",
+        w ? `WORLD   cars ${w.traffic.length}  items ${w.items.length}  warnings ${w.pendingHazards ? w.pendingHazards.length : 0}  fx ${w.particles.length}` : "WORLD   none",
         st ? `STATS   hit ${st.collisions}  miss ${st.nearMisses}  kick ${st.kicks}  blk ${st.blockedActions}` : "",
         w && w.fares ? `FARES   ${w.fares.activeBay ? w.fares.activeBay.status : "NONE"}  onTime ${w.fares.onTimeDeliveries}  late ${w.fares.missedFares}` : "",
         w && w.training && w.training.active ? `GUIDE   ${w.training.getProgressText()} (${w.training.getCurrentStep().id})` : "",
